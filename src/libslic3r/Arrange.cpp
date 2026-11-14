@@ -1305,6 +1305,61 @@ static void place_single_objects_on_empty_beds(ArrangePolygons&       items,
     }
 }
 
+template<class BedT>
+static void arrange_standard(ArrangePolygons& items, const ArrangePolygons& fixed, const BedT& bed, const ArrangeParams& params);
+
+// Count physical beds, including already occupied beds. Overflow display plates
+// do not represent a placement. Prefer earlier beds on ties (current-plate jobs).
+static std::pair<size_t, int> occupied_beds(const ArrangePolygons& items, const ArrangePolygons& fixed)
+{
+    std::set<int> beds;
+    for (const ArrangePolygons* group : {&items, &fixed})
+        for (const ArrangePolygon& part : *group)
+            if (part.bed_idx >= 0 && !part.is_virt_object)
+                beds.insert(part.bed_idx);
+    return {beds.size(), beds.empty() ? -1 : *beds.rbegin()};
+}
+
+// Used only to break a tie between two complete layouts. Count distinct participants,
+// not neighbouring pairs: adding another contact inside a cluster need not help an isolated model.
+static size_t estimated_shared_raft_objects(const ArrangePolygons& layout, const ArrangePolygons& fixed, const ArrangeParams& params)
+{
+    struct Outline
+    {
+        ExPolygons  area;
+        BoundingBox bounds;
+        bool        shared = false;
+    };
+    std::map<int, std::vector<Outline>> beds;
+    size_t                              count = 0;
+    for (const ArrangePolygons* group : {&fixed, &layout}) {
+        for (const ArrangePolygon& item : *group) {
+            if (params.stopcondition && params.stopcondition())
+                return 0;
+            if (item.bed_idx < 0 || item.compact_raft_outline_margin <= 0.)
+                continue;
+            Outline outline;
+            outline.area     = offset_ex(item.transformed_poly(), scaled(item.compact_raft_outline_margin), ClipperLib::jtRound,
+                                         SCALED_RESOLUTION);
+            outline.bounds   = get_extents(outline.area);
+            auto& neighbours = beds[item.bed_idx];
+            for (Outline& other : neighbours) {
+                if ((outline.shared && other.shared) || !outline.bounds.overlap(other.bounds))
+                    continue;
+                if (!intersection_ex(outline.area, other.area).empty()) {
+                    if (!outline.shared)
+                        ++count;
+                    if (!other.shared)
+                        ++count;
+                    outline.shared = other.shared = true;
+                }
+            }
+            neighbours.push_back(std::move(outline));
+        }
+    }
+    return count;
+}
+
 // Use a temporary packing pass: model spacing is small, while obstacles retain
 // the full raft reservation. The model must stay inside the original bed; raft
 // expansion may be clipped by the slicer just as in the empty-bed retry.
@@ -1314,20 +1369,12 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
                                       const ArrangeParams&   params)
 {
     if (params.is_seq_print || items.empty() || !bed.defined ||
-        std::any_of(items.begin(), items.end(), [](const ArrangePolygon& item) { return item.is_virt_object; }))
+        std::any_of(items.begin(), items.end(), [](const ArrangePolygon& item) { return item.is_virt_object || item.is_wipe_tower; }))
         return false;
-    size_t count = 0;
-    for (const ArrangePolygons* group : {static_cast<const ArrangePolygons*>(&items), &fixed})
-        for (const ArrangePolygon& item : *group) {
-            if (item.is_wipe_tower)
-                return false;
-            if (item.is_virt_object)
-                continue;
-            if (!std::isfinite(item.compact_raft_obstacle_margin) || item.compact_raft_obstacle_margin <= 0.)
-                return false;
-            ++count;
-        }
-    if (count < 2)
+    const auto eligible     = [](const ArrangePolygon& item) { return !item.is_virt_object && item.compact_raft_obstacle_margin > 0.; };
+    const auto moving_count = std::count_if(items.begin(), items.end(), eligible);
+    if (moving_count == 0 || moving_count + std::count_if(fixed.begin(), fixed.end(), eligible) < 2 ||
+        std::any_of(fixed.begin(), fixed.end(), [](const ArrangePolygon& item) { return item.is_wipe_tower; }))
         return false;
 
     const auto canceled = [&]() { return params.stopcondition && params.stopcondition(); };
@@ -1337,24 +1384,39 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
     coord_t       obstacle_extra = 0;
     for (const ArrangePolygons* group : {static_cast<const ArrangePolygons*>(&items), &fixed})
         for (const ArrangePolygon& item : *group)
-            if (!item.is_virt_object)
+            if (eligible(item))
                 obstacle_extra = std::max(obstacle_extra, std::max(item.inflation, scaled(item.compact_raft_obstacle_margin)) - pair_margin);
 
-    ArrangePolygons candidates       = items;
-    ArrangePolygons obstacles        = fixed;
+    // For raft-only jobs with several non-sharing models, keep their mutual gap
+    // unchanged and check the compact/ordinary pairs after nesting.
+    const auto ordinary_model = [&](const ArrangePolygon& item) { return !item.is_virt_object && !eligible(item); };
+    const auto ordinary_count = std::count_if(items.begin(), items.end(), ordinary_model) +
+                                std::count_if(fixed.begin(), fixed.end(), ordinary_model);
+    const auto      raft_off   = [](const ArrangePolygon& item) { return item.unrafted_with_mixed_clearance; };
+    const bool      mixed_raft = std::any_of(items.begin(), items.end(), raft_off) || std::any_of(fixed.begin(), fixed.end(), raft_off);
+    ArrangePolygons candidates = items;
+    ArrangePolygons obstacles  = fixed;
     ArrangeParams   candidate_params = params;
+    // With no caller-imposed order, pack the compatible rafted pieces together first.
+    // Otherwise the unrafted piece's enlarged keep-out can split them into isolated islands.
+    if (mixed_raft && std::all_of(candidates.begin(), candidates.end(), [](const ArrangePolygon& item) { return item.priority == 0; })) {
+        for (ArrangePolygon& item : candidates)
+            if (eligible(item))
+                item.priority = 1;
+    }
     if (!obstacles.empty() || !params.excluded_regions.empty())
         candidate_params.do_final_align = false;
     // No partial placement is published through the observer on a rejected pass.
     candidate_params.on_packed = {};
     for (ArrangePolygons* group : {&candidates, &obstacles})
         for (ArrangePolygon& item : *group) {
-            item.compact_raft_obstacle_margin = 0.; // prevents re-entering this pass
-            if (item.is_virt_object) {
-                item.inflation += obstacle_extra;
-            } else {
+            if (eligible(item)) {
                 item.inflation         = pair_margin;
                 item.minimum_inflation = unscale<double>(pair_margin);
+            } else if (item.is_virt_object || ordinary_count == 1 || mixed_raft) {
+                // In mixed raft-on/off jobs protect the full first-layer reservation even
+                // when both the bed-standing neighbour and a supported neighbour are present.
+                item.inflation += obstacle_extra;
             }
         }
     for (ArrangePolygon& region : candidate_params.excluded_regions)
@@ -1368,52 +1430,105 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
         if (!obstacle.is_virt_object)
             obstacle.inflation += scaled(2. * EPSILON);
 
-    arrange(candidates, obstacles, bed, candidate_params);
+    arrange_standard(candidates, obstacles, bed, candidate_params);
     if (canceled())
         return true; // keep the caller's original transforms
 
-    // Verify placements after final alignment and the packer's internal retries.
-    // Full raft envelopes are checked only against obstacles, never other rafts.
+    // Check actual pair margins after nester retries and final alignment.
     const auto footprint = [](const ArrangePolygon& item, coord_t margin) {
         return offset_ex(item.transformed_poly(), std::max<coord_t>(0, margin - scaled(2. * EPSILON)), ClipperLib::jtSquare);
     };
-    std::vector<ExPolygons>  pair_areas;
-    std::vector<BoundingBox> pair_bounds;
-    pair_areas.reserve(candidates.size());
-    pair_bounds.reserve(candidates.size());
-    for (size_t i = 0; i < candidates.size(); ++i) {
+    const auto valid_layout = [&](const ArrangePolygons& layout, bool use_compact_spacing) {
+        struct Areas
+        {
+            ExPolygons  ordinary, compact;
+            BoundingBox ordinary_bounds, compact_bounds;
+        };
+        std::vector<Areas> checked;
+        checked.reserve(layout.size());
+        for (size_t i = 0; i < layout.size(); ++i) {
+            if (canceled())
+                return false;
+            const ArrangePolygon& item = layout[i];
+            if (item.bed_idx < 0 || item.height > params.printable_height || !bed.contains(get_extents(item.transformed_poly()))) {
+                BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=placement_not_complete";
+                return false;
+            }
+            auto&      areas   = checked.emplace_back();
+            const bool sharing = use_compact_spacing && eligible(items[i]);
+            if (!sharing || ordinary_count > 0) {
+                areas.ordinary        = footprint(item, items[i].inflation);
+                areas.ordinary_bounds = get_extents(areas.ordinary);
+            }
+            if (sharing) {
+                areas.compact        = footprint(item, pair_margin);
+                areas.compact_bounds = get_extents(areas.compact);
+            }
+            if (!eligible(items[i]) && !items[i].allow_raft_bed_clipping && !bed.contains(areas.ordinary_bounds))
+                return false;
+            if (!params.excluded_regions.empty() || !fixed.empty()) {
+                const ExPolygons full_area = footprint(item, std::max(items[i].inflation, scaled(items[i].compact_raft_obstacle_margin)));
+                const auto       hits      = [&](const ArrangePolygon& obstacle) {
+                    return !intersection_ex(full_area, footprint(obstacle, obstacle.inflation)).empty();
+                };
+                if (std::any_of(params.excluded_regions.begin(), params.excluded_regions.end(), hits) ||
+                    std::any_of(fixed.begin(), fixed.end(), [&](const ArrangePolygon& obstacle) {
+                        return obstacle.is_virt_object && obstacle.bed_idx == item.bed_idx && hits(obstacle);
+                    })) {
+                    BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=obstacle_clearance";
+                    return false;
+                }
+            }
+            for (size_t j = 0; j < i; ++j) {
+                if (layout[j].bed_idx != item.bed_idx)
+                    continue;
+                const bool   share_pair = sharing && eligible(items[j]);
+                const Areas& other      = checked[j];
+                const auto&  bounds     = share_pair ? areas.compact_bounds : areas.ordinary_bounds;
+                if (bounds.overlap(share_pair ? other.compact_bounds : other.ordinary_bounds) &&
+                    !intersection_ex(share_pair ? areas.compact : areas.ordinary, share_pair ? other.compact : other.ordinary).empty()) {
+                    BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=model_clearance"
+                                            << " bed=" << item.bed_idx << " indices=" << j << ',' << i << " share_pair=" << share_pair;
+                    return false;
+                }
+            }
+            for (const ArrangePolygon& other : fixed) {
+                if (other.is_virt_object || other.bed_idx != item.bed_idx)
+                    continue;
+                const bool share_pair = sharing && eligible(other);
+                if (!intersection_ex(share_pair ? areas.compact : areas.ordinary,
+                                     footprint(other, share_pair ? pair_margin : other.inflation))
+                         .empty()) {
+                    BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=fixed_model_clearance";
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    if (!valid_layout(candidates, true))
+        return canceled();
+
+    bool used_ordinary = false;
+    if (ordinary_count > 0 &&
+        std::any_of(candidates.begin(), candidates.end(), [](const ArrangePolygon& item) { return item.bed_idx > 0; })) {
+        ArrangePolygons ordinary        = items;
+        ArrangeParams   ordinary_params = params;
+        ordinary_params.on_packed       = {};
+        ordinary_params.progressind     = {};
+        arrange_standard(ordinary, fixed, bed, ordinary_params);
         if (canceled())
             return true;
-        const ArrangePolygon& item = candidates[i];
-        if (item.bed_idx < 0 || item.height > params.printable_height || !bed.contains(get_extents(item.transformed_poly()))) {
-            BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=placement_not_complete";
-            return false;
+        // The compact proposal placed every item. A candidate with missing
+        // objects may never win just because it appears to use fewer beds.
+        const auto ordinary_beds = occupied_beds(ordinary, fixed);
+        const auto compact_beds  = occupied_beds(candidates, fixed);
+        if (ordinary_beds <= compact_beds && valid_layout(ordinary, false) &&
+            (ordinary_beds < compact_beds ||
+             estimated_shared_raft_objects(ordinary, fixed, params) >= estimated_shared_raft_objects(candidates, fixed, params))) {
+            candidates.swap(ordinary);
+            used_ordinary = true;
         }
-        pair_areas.push_back(footprint(item, pair_margin));
-        pair_bounds.push_back(get_extents(pair_areas.back()));
-        const ExPolygons full_area = footprint(item, std::max(items[i].inflation, scaled(items[i].compact_raft_obstacle_margin)));
-        const auto       hits      = [&](const ArrangePolygon& obstacle) {
-            return !intersection_ex(full_area, footprint(obstacle, obstacle.inflation)).empty();
-        };
-        if (std::any_of(params.excluded_regions.begin(), params.excluded_regions.end(), hits) ||
-            std::any_of(fixed.begin(), fixed.end(), [&](const ArrangePolygon& obstacle) {
-                return obstacle.is_virt_object && obstacle.bed_idx == item.bed_idx && hits(obstacle);
-            })) {
-            BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=obstacle_clearance";
-            return false;
-        }
-        for (size_t j = 0; j < i; ++j)
-            if (candidates[j].bed_idx == item.bed_idx && pair_bounds[i].overlap(pair_bounds[j]) &&
-                !intersection_ex(pair_areas[i], pair_areas[j]).empty()) {
-                BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=model_clearance";
-                return false;
-            }
-        for (const ArrangePolygon& other : fixed)
-            if (!other.is_virt_object && other.bed_idx == item.bed_idx &&
-                !intersection_ex(pair_areas[i], footprint(other, pair_margin)).empty()) {
-                BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=fixed_model_clearance";
-                return false;
-            }
     }
     if (canceled())
         return true;
@@ -1426,24 +1541,19 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
     if (params.on_packed)
         for (const auto& item : items)
             params.on_packed(item);
-    BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft applied=" << items.size()
-                            << " model_gap_mm=" << unscale<double>(2 * pair_margin)
-                            << " obstacle_extra_mm=" << unscale<double>(obstacle_extra);
+    if (used_ordinary) {
+        BOOST_LOG_TRIVIAL(info) << "[arrange-diag] raft layout=ordinary applied=" << items.size();
+    } else {
+        BOOST_LOG_TRIVIAL(info) << "[arrange-diag] raft layout=compact applied=" << items.size()
+                                << " target_model_gap_mm=" << unscale<double>(2 * pair_margin)
+                                << " obstacle_extra_mm=" << unscale<double>(obstacle_extra);
+    }
     return true;
 }
 
 template<class BedT>
-void arrange(ArrangePolygons &      arrangables,
-             const ArrangePolygons &excludes,
-             const BedT &           bed,
-             const ArrangeParams &  params)
+static void arrange_standard(ArrangePolygons& arrangables, const ArrangePolygons& excludes, const BedT& bed, const ArrangeParams& params)
 {
-    namespace clppr = Slic3r::ClipperLib;
-
-    if constexpr (std::is_same_v<BedT, BoundingBox>)
-        if (try_arrange_compact_rafts(arrangables, excludes, bed, params))
-            return;
-
     const std::uint64_t diagnostic_id = arrange_diagnostic_sequence.fetch_add(1, std::memory_order_relaxed) + 1;
     const auto          bed_bb        = sl::boundingBox(to_nestbin(bed));
     BOOST_LOG_TRIVIAL(info) << std::setprecision(17) << "[arrange-diag] run=" << diagnostic_id << " begin movable=" << arrangables.size()
@@ -1526,6 +1636,15 @@ void arrange(ArrangePolygons &      arrangables,
                                 << " movable_objects=" << entry.second;
     BOOST_LOG_TRIVIAL(info) << "[arrange-diag] run=" << diagnostic_id << " end beds_with_movable_objects=" << objects_per_bed.size()
                             << " unarranged=" << unarranged;
+}
+
+template<class BedT> void arrange(ArrangePolygons& items, const ArrangePolygons& fixed, const BedT& bed, const ArrangeParams& params)
+{
+    if constexpr (std::is_same_v<BedT, BoundingBox>) {
+        if (try_arrange_compact_rafts(items, fixed, bed, params))
+            return;
+    }
+    arrange_standard(items, fixed, bed, params);
 }
 
 template void arrange(ArrangePolygons &items, const ArrangePolygons &excludes, const BoundingBox &bed, const ArrangeParams &params);

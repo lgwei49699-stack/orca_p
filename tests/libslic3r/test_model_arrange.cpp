@@ -72,7 +72,12 @@ TEST_CASE("Compact rafts only opt in uniform independent support-free objects", 
         virtual_obstacle = true;
     }
     SECTION("raft disabled") { second->config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::Legacy)); }
-    SECTION("support enabled") { second->config.set("enable_support", true); }
+    SECTION("only one wide plate enables automatic support")
+    {
+        config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+        second->config.set("enable_support", true);
+        eligible = true;
+    }
     SECTION("forced support") { second->config.set("enforce_support_layers", 1); }
     SECTION("skirt") { config.set("skirt_loops", 1); }
     SECTION("sequential") { params.is_seq_print = true; }
@@ -188,6 +193,263 @@ TEST_CASE("Compact rafts pack four large objects while preserving model spacing 
         REQUIRE(fixed.front().inflation == original_fixed.front().inflation);
         REQUIRE(fixed.front().minimum_inflation == original_fixed.front().minimum_inflation);
     }
+}
+
+TEST_CASE("Automatic supports compact only proven wide bed-standing prisms", "[Arrange][Raft][Compact]")
+{
+    DynamicPrintConfig config = unrafted_bed_config(100.);
+    config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::CuraV1));
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+    config.set("enable_support", true);
+    Model model = make_model(make_cube(20., 20., 2.));
+    model.add_object(*model.objects.front());
+    ModelObject*   third    = model.add_object(*model.objects.front());
+    ModelInstance& instance = *third->instances.front();
+    bool           shares   = false;
+    SECTION("wide vertical box rotated on the plate")
+    {
+        instance.set_rotation(Z, 0.61);
+        shares = true;
+    }
+    SECTION("quarter turn roundoff on a bed-standing cube")
+    {
+        instance.set_scaling_factor(Vec3d(1., 1., 10.));
+        instance.set_rotation(Y, PI / 2. + 1e-7);
+        third->ensure_on_bed(false);
+        shares = true;
+    }
+    SECTION("a measurable tilt is not rounded to a quarter turn")
+    {
+        instance.set_scaling_factor(Vec3d(1., 1., 10.));
+        instance.set_rotation(Y, PI / 2. + 0.0001);
+        third->ensure_on_bed(false);
+    }
+    SECTION("overhang threshold is inactive on a proven prism")
+    {
+        third->config.set("support_threshold_angle", 35);
+        shares = true;
+    }
+    SECTION("different raft speed is kept separate") { third->config.set("raft_base_speed", 13.); }
+    SECTION("edge-resting box")
+    {
+        instance.set_rotation(X, PI / 4.);
+        third->ensure_on_bed();
+    }
+    SECTION("floating box") { instance.set_offset(Z, 0.2); }
+    SECTION("thin strip rotated diagonally")
+    {
+        instance.set_scaling_factor(Vec3d(1., 0.1, 1.));
+        instance.set_rotation(Z, PI / 4.);
+    }
+    SECTION("enforced support") { third->config.set("enforce_support_layers", 2); }
+    SECTION("manually painted support") { third->volumes.front()->supported_facets.set_triangle_from_string(0, "4"); }
+
+    const Transform3d original = instance.get_matrix();
+    ArrangePolygons   selected, fixed;
+    for (ModelObject* object : model.objects)
+        selected.push_back(get_instance_arrange_poly(object->instances.front(), config));
+    ArrangeParams params;
+    REQUIRE(prepare_compact_raft_arrangement(selected, fixed, config, params));
+    REQUIRE(selected[0].compact_raft_obstacle_margin > 0.);
+    REQUIRE(selected[1].compact_raft_obstacle_margin > 0.);
+    REQUIRE((selected[2].compact_raft_obstacle_margin > 0.) == shares);
+    REQUIRE_FALSE(selected[2].allow_raft_bed_clipping);
+    REQUIRE(instance.get_matrix().matrix() == original.matrix());
+}
+
+TEST_CASE("Compact plates keep ordinary spacing to movable and fixed overhangs", "[Arrange][Raft][Compact]")
+{
+    const bool         fixed_overhang = GENERATE(false, true);
+    DynamicPrintConfig config         = unrafted_bed_config(180.);
+    config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::CuraV1));
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+    config.set("enable_support", true);
+    config.set("raft_base_margin", 5.);
+    config.set("raft_interface_margin", 4.);
+    config.set("raft_surface_margin", 3.);
+
+    Model model = make_model(make_cube(30., 30., 3.));
+    model.add_object(*model.objects.front());
+    ModelObject* tilted = model.add_object(*model.objects.front());
+    tilted->instances.front()->set_rotation(X, PI / 4.);
+    tilted->instances.front()->set_offset(Vec3d(85., 70., 0.));
+    tilted->ensure_on_bed();
+    ArrangePolygons selected, fixed;
+    for (ModelObject* object : model.objects)
+        ((fixed_overhang && object == tilted) ? fixed : selected).push_back(get_instance_arrange_poly(object->instances.front(), config));
+    if (fixed_overhang)
+        fixed.front().bed_idx = 0;
+    ArrangeParams params;
+    params.parallel    = false;
+    params.progressind = [](unsigned, std::string) {};
+    REQUIRE(prepare_compact_raft_arrangement(selected, fixed, config, params));
+    update_selected_items_inflation(selected, &config, params);
+    update_unselected_items_inflation(fixed, &config, params);
+    arrangement::arrange(selected, fixed, get_shrink_bedpts(&config, params), params);
+    const ArrangePolygon& overhang = fixed_overhang ? fixed.front() : selected.back();
+    REQUIRE(overhang.compact_raft_obstacle_margin == 0.);
+    REQUIRE(overhang.bed_idx == 0);
+    for (size_t i = 0; i < 2; ++i) {
+        REQUIRE(selected[i].bed_idx == 0);
+        REQUIRE(selected[i].compact_raft_obstacle_margin > 0.);
+        REQUIRE(
+            intersection_ex(offset_ex(selected[i].transformed_poly(), selected[i].inflation - scaled(2. * EPSILON), ClipperLib::jtSquare),
+                            offset_ex(overhang.transformed_poly(), overhang.inflation - scaled(2. * EPSILON), ClipperLib::jtSquare))
+                .empty());
+    }
+}
+
+TEST_CASE("Mixed raft packing never needs a second bed if ordinary spacing fits", "[Arrange][Raft][Compact]")
+{
+    DynamicPrintConfig config = unrafted_bed_config(100.);
+    config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::CuraV1));
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+    config.set("enable_support", true);
+    config.set("raft_base_margin", 5.);
+    config.set("raft_interface_margin", 4.);
+    config.set("raft_surface_margin", 3.);
+
+    Model model = make_model(make_cube(13., 13., 2.));
+    model.add_object(*model.objects.front());
+    ModelObject* forced = model.add_object();
+    forced->add_volume(make_cube(40., 16., 18.));
+    forced->add_instance();
+    forced->config.set("enforce_support_layers", 1);
+    model.add_object(*forced);
+    ArrangePolygons parts, fixed;
+    for (auto* object : model.objects)
+        parts.push_back(get_instance_arrange_poly(object->instances.front(), config));
+    ArrangeParams params;
+    params.allow_rotations = true;
+    params.parallel        = false;
+    params.progressind     = {};
+    const Points bed       = get_shrink_bedpts(&config, params);
+    update_selected_items_inflation(parts, &config, params);
+    ArrangePolygons ordinary = parts;
+    arrangement::arrange(ordinary, fixed, bed, params);
+    REQUIRE(arrange_result_fits_single_plate(ordinary));
+
+    REQUIRE(prepare_compact_raft_arrangement(parts, fixed, config, params));
+    size_t published = 0;
+    params.on_packed = [&](const ArrangePolygon& part) {
+        REQUIRE(part.bed_idx == 0);
+        ++published;
+    };
+    arrangement::arrange(parts, fixed, bed, params);
+    REQUIRE(published == parts.size());
+    REQUIRE(arrange_result_fits_single_plate(parts));
+    // Both sides of each pair involving a forced-support model retain the
+    // original margin, including the pair of forced-support models.
+    for (size_t i = 2; i < parts.size(); ++i)
+        for (size_t j = 0; j < i; ++j)
+            REQUIRE(intersection_ex(offset_ex(parts[i].transformed_poly(), parts[i].inflation - scaled(2. * EPSILON), ClipperLib::jtSquare),
+                                    offset_ex(parts[j].transformed_poly(), parts[j].inflation - scaled(2. * EPSILON), ClipperLib::jtSquare))
+                        .empty());
+}
+
+TEST_CASE("A mixed clearance fallback keeps the ordinary placement on every bed", "[Arrange][Raft][Compact]")
+{
+    DynamicPrintConfig config = unrafted_bed_config(101.);
+    config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::CuraV1));
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+    config.set("enable_support", true);
+    config.set("raft_base_margin", 3.);
+    config.set("raft_interface_margin", 1.);
+    config.set("raft_surface_margin", 1.);
+    Model model = make_model(make_cube(40., 16., 18.));
+    model.objects.front()->config.set("enforce_support_layers", 1);
+    model.add_object(*model.objects.front());
+    for (int i = 0; i < 5; ++i)
+        model.add_object()->add_volume(make_cube(10.1, 10.1, 10.1));
+
+    ArrangePolygons parts, fixed;
+    for (size_t i = 0; i < model.objects.size(); ++i) {
+        ModelObject* object = model.objects[i];
+        if (object->instances.empty())
+            object->add_instance();
+        object->center_around_origin();
+        object->ensure_on_bed(false);
+        object->arrange_group = i < 4 ? "mixed" : "cubes";
+        parts.push_back(get_instance_arrange_poly(object->instances.front(), config));
+    }
+    ArrangeParams params;
+    params.parallel    = false;
+    params.progressind = {};
+    update_selected_items_inflation(parts, &config, params);
+    const Points    bed      = get_shrink_bedpts(&config, params);
+    ArrangePolygons ordinary = parts;
+    arrangement::arrange(ordinary, fixed, bed, params);
+    REQUIRE(prepare_compact_raft_arrangement(parts, fixed, config, params));
+    arrangement::arrange(parts, fixed, bed, params);
+    REQUIRE(ordinary.front().is_arranged());
+    REQUIRE(ordinary.back().is_arranged());
+    REQUIRE(ordinary.front().bed_idx != ordinary.back().bed_idx);
+    for (size_t i = 0; i < parts.size(); ++i) {
+        REQUIRE(parts[i].bed_idx == (i < 4 ? ordinary.front().bed_idx : ordinary.back().bed_idx));
+        REQUIRE(parts[i].bed_idx == ordinary[i].bed_idx);
+        REQUIRE(parts[i].translation == ordinary[i].translation);
+        REQUIRE(parts[i].rotation == ordinary[i].rotation);
+        REQUIRE(parts[i].itemid == ordinary[i].itemid);
+    }
+}
+
+TEST_CASE("Equal plate counts prefer the layout where more compatible rafted models share", "[Arrange][Raft][Compact]")
+{
+    DynamicPrintConfig config = unrafted_bed_config(120.);
+    config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::CuraV1));
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+    config.set("enable_support", true);
+    config.set("raft_base_margin", 5.);
+    config.set("raft_interface_margin", 4.);
+    config.set("raft_surface_margin", 3.);
+    Model model = make_model(make_cube(46., 46., 2.));
+    for (int i = 1; i < 4; ++i)
+        model.add_object(*model.objects.front());
+    ModelObject* roof = model.add_object();
+    roof->add_volume(make_cube(40., 16., 18.));
+    roof->add_instance();
+    roof->config.set("enforce_support_layers", 1);
+    for (auto* object : model.objects)
+        object->center_around_origin();
+
+    ArrangePolygons parts, fixed;
+    for (auto* object : model.objects) {
+        object->ensure_on_bed(false);
+        parts.push_back(get_instance_arrange_poly(object->instances.front(), config));
+    }
+    ArrangeParams params;
+    params.parallel        = false;
+    params.allow_rotations = true;
+    params.progressind     = {};
+    update_selected_items_inflation(parts, &config, params);
+    const Points    bed      = get_shrink_bedpts(&config, params);
+    ArrangePolygons ordinary = parts;
+    arrangement::arrange(ordinary, fixed, bed, params);
+    REQUIRE(prepare_compact_raft_arrangement(parts, fixed, config, params));
+    arrangement::arrange(parts, fixed, bed, params);
+
+    const auto shared = [](const ArrangePolygons& layout) {
+        std::set<int>    plates;
+        std::set<size_t> models;
+        for (size_t i = 0; i < layout.size(); ++i) {
+            REQUIRE(layout[i].bed_idx >= 0);
+            plates.insert(layout[i].bed_idx);
+            if (i == 4) // The fifth model needs support and cannot share.
+                continue;
+            for (size_t j = 0; j < i; ++j) {
+                if (layout[i].bed_idx == layout[j].bed_idx && !intersection_ex(offset_ex(layout[i].transformed_poly(), scaled(4.999)),
+                                                                               offset_ex(layout[j].transformed_poly(), scaled(4.999)))
+                                                                   .empty()) {
+                    models.insert(i);
+                    models.insert(j);
+                }
+            }
+        }
+        REQUIRE(plates == std::set<int>{0, 1});
+        return models.size();
+    };
+    REQUIRE(shared(ordinary) == 0);
+    REQUIRE(shared(parts) == 4);
 }
 
 TEST_CASE("Compact raft jobs preserve exclusions explicit spacing cancellation and multi-plate output", "[Arrange][Raft][Compact]")

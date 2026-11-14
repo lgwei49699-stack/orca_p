@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "fill",
-  "source_fingerprint": "sha256:fb7c2c250b1160d03732cd7708264189a08115e5cf2301fc80932c21d4443057",
-  "reason": "2026-11-11：检查 PrintConfig 差异，颜色分组帮助未改变填充参数和路径生成。"
+  "source_fingerprint": "sha256:a4f94eae5dfa655a91fc8a11a7af7c16881f53bd838a42696704df1f600564d6",
+  "reason": "2026-11-13：共享切片测试补充筏层混摆用例；核对填充模块只关联测试文件，未调整填充参数及挤出生成。"
 }
 -->
 

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "adhesion",
-  "source_fingerprint": "sha256:4a6d3944238663259c9106da073d7fa11f4d078e70778dde925e3d9d55459eab",
-  "reason": "2026-11-11：核对 PrintConfig 变更，联合分盘复用排布约束，brim 和 skirt 配置沿用既有值。"
+  "source_fingerprint": "sha256:411e70e5b41043e5c608cbdf0ee628dc258b79ca2e0a4ab8e07bf86aa2382e3e",
+  "reason": "2026-11-13：混合盘沿用无筏件的 Brim、支撑间距；带 Brim、固定件、无 Brim 对照覆盖共享核心和实际切片。"
 }
 -->
 

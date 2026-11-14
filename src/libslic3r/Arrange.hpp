@@ -83,6 +83,10 @@ struct ArrangePolygon {
     // Positive only after all participating models pass the compact Cura raft
     // eligibility check. Keep this full obstacle margin separate from pair spacing.
     double compact_raft_obstacle_margin{0};
+    // Nominal raft outline for comparing already feasible layouts (excludes safety spacing).
+    double compact_raft_outline_margin{0};
+    // An unrafted neighbour whose full raft-off / brim clearance was prepared for this job.
+    bool unrafted_with_mixed_clearance{false};
     // A Cura raft without other bed attachments may be clipped on an otherwise
     // empty rectangular bed. This never reduces its object-to-object inflation.
     bool allow_raft_bed_clipping{false};

@@ -12,7 +12,6 @@
 #include <boost/log/trivial.hpp>
 #include <cmath>
 #include <map>
-#include <optional>
 #include <set>
 
 namespace Slic3r {
@@ -100,6 +99,65 @@ bool has_arrange_overhang(const ModelInstance &instance, const DynamicPrintConfi
     }
 
     return false;
+}
+
+// A closed vertical prism with a filled convex base has the same supported
+// cross-section at every height. Bound the work and inspect every triangle;
+// the sampled overhang estimate used for ordinary spacing is not a proof.
+bool is_supported_vertical_prism(const ArrangePolygon& item)
+{
+    const ModelInstance& instance = *item.model_instance;
+    const ModelObject&   object   = *instance.get_object();
+    if (object.volumes.size() != 1)
+        return false;
+    const ModelVolume&  volume    = *object.volumes.front();
+    const TriangleMesh& mesh      = volume.mesh();
+    constexpr size_t    max_faces = 512;
+    if (!mesh.stats().manifold() || mesh.stats().number_of_parts != 1 || mesh.empty() || mesh.facets_count() > max_faces)
+        return false;
+
+    const double hull_area = std::abs(item.poly.area()) * SCALING_FACTOR * SCALING_FACTOR;
+    // Area / diagonal is a lower bound for the width in *any* XY rotation.
+    // Keep narrow first-layer islands on the sharp-tail support path (6 mm).
+    const double diagonal = get_extents(item.poly).size().cast<double>().norm() * SCALING_FACTOR;
+    if (!(hull_area > (6. + EPSILON) * diagonal))
+        return false;
+
+    const Transform3d  transform = instance.get_matrix() * volume.get_matrix();
+    const double       sign      = transform.linear().determinant() < 0. ? -1. : 1.;
+    std::vector<Vec3d> vertices;
+    vertices.reserve(mesh.its.vertices.size());
+    BoundingBoxf3 bounds;
+    for (const auto& vertex : mesh.its.vertices) {
+        vertices.emplace_back(transform * vertex.cast<double>());
+        if (!vertices.back().allFinite())
+            return false;
+        bounds.merge(vertices.back());
+    }
+    const double height = bounds.size().z();
+    if (std::abs(bounds.min.z()) > EPSILON || height <= 2. * EPSILON)
+        return false;
+
+    double base_area = 0., top_area = 0.;
+    for (const auto& face : mesh.its.indices) {
+        const Vec3d& a      = vertices[face[0]];
+        const Vec3d& b      = vertices[face[1]];
+        const Vec3d& c      = vertices[face[2]];
+        const Vec3d  normal = sign * (b - a).cross(c - a);
+        const double low = std::min({a.z(), b.z(), c.z()}), high = std::max({a.z(), b.z(), c.z()});
+        if (high <= bounds.min.z() + EPSILON && normal.z() < 0.)
+            base_area -= 0.5 * normal.z();
+        else if (low >= bounds.max.z() - EPSILON && normal.z() > 0.)
+            top_area += 0.5 * normal.z();
+        // Bound the horizontal drift of the face plane over the entire object height (mm).
+        // A saved quarter turn may contain roundoff; leave the instance transform untouched.
+        else if (normal.squaredNorm() == 0. || std::abs(normal.z()) * height > EPSILON * normal.head<2>().norm())
+            return false;
+    }
+    // Both caps must fill the convex footprint. A ring or a concave base can
+    // contain thin, poorly supported islands even when its bounding box is wide.
+    const double area_tolerance = item.poly.contour.length() * SCALING_FACTOR * (EPSILON + 2. * SCALING_FACTOR);
+    return std::abs(base_area - hull_area) <= area_tolerance && std::abs(top_area - hull_area) <= area_tolerance;
 }
 
 double support_margin(SupportType support_type)
@@ -208,6 +266,9 @@ bool prepare_mixed_raft_clearance(ArrangePolygons&          selected,
                                   const DynamicPrintConfig& config,
                                   const ArrangeParams&      params)
 {
+    for (ArrangePolygons* items : {&selected, &fixed})
+        for (ArrangePolygon& item : *items)
+            item.unrafted_with_mixed_clearance = false;
     if (params.is_seq_print)
         return false;
 
@@ -329,6 +390,7 @@ bool prepare_mixed_raft_clearance(ArrangePolygons&          selected,
                 margin += normal_grid_growth(cfg);
             if (print_config.skirt_type.value == stPerObject && print_config.skirt_loops.value > 0)
                 margin += std::max(0., print_config.skirt_distance.value) + print_config.skirt_loops.value * width;
+            item->unrafted_with_mixed_clearance = true;
         }
         item->minimum_inflation = std::max(item->minimum_inflation, margin);
         BOOST_LOG_TRIVIAL(debug) << "[arrange-diag] mixed_raft name=" << item->name << " raft=" << has_raft(cfg)
@@ -343,8 +405,10 @@ bool prepare_compact_raft_arrangement(ArrangePolygons&          selected,
                                       const ArrangeParams&      params)
 {
     for (ArrangePolygons* items : {&selected, &fixed})
-        for (ArrangePolygon& item : *items)
+        for (ArrangePolygon& item : *items) {
             item.compact_raft_obstacle_margin = 0.;
+            item.compact_raft_outline_margin  = 0.;
+        }
     if (params.is_seq_print || selected.empty() ||
         std::any_of(selected.begin(), selected.end(), [](const ArrangePolygon& item) { return item.is_virt_object; }))
         return false;
@@ -352,31 +416,50 @@ bool prepare_compact_raft_arrangement(ArrangePolygons&          selected,
         technology && technology->value != ptFFF)
         return false;
 
+    if (selected.size() + fixed.size() < 2)
+        return false;
     PrintConfig print_config;
     print_config.apply(config, true);
     if (print_config.skirt_loops.value > 0 || print_config.nozzle_diameter.values.empty())
         return false;
     PrintObjectConfig defaults;
     defaults.apply(config, true);
-    std::optional<PrintObjectConfig> common;
-    std::set<const ModelObject*>     objects;
-    std::vector<ArrangePolygon*>     participants;
-    int                              common_extruder = -1;
+    // Compact one compatible cohort per preparation. Other recipes keep their
+    // ordinary reservations, even if they precede the matching objects.
+    std::map<PrintObjectConfig, std::vector<ArrangePolygon*>> cohorts;
+    int                                                       common_tool = -1;
+    auto                                                      largest     = cohorts.end();
+    std::set<const ModelObject*>                              objects;
     for (ArrangePolygons* items : {&selected, &fixed}) {
         for (ArrangePolygon& item : *items) {
             if (item.is_wipe_tower)
                 return false;
             if (item.is_virt_object)
                 continue;
-            if (!item.model_instance || !item.allow_raft_bed_clipping || item.extrude_ids.size() != 1 ||
-                (items == &fixed && item.bed_idx < 0))
+            if (!item.model_instance || item.extrude_ids.size() != 1 || (items == &fixed && item.bed_idx < 0))
                 return false;
             const ModelObject* object = item.model_instance->get_object();
+            const auto*        mode   = object->get_config_value<ConfigOptionEnum<RaftMode>>(config, "raft_mode");
+            if (!mode || (mode->value != RaftMode::CuraV1 && !item.unrafted_with_mixed_clearance))
+                return false;
             // Multiple candidates referencing one source also include synthetic
             // Fill Bed copies, even before those copies become ModelInstances.
-            if (object->instances.size() != 1 || !objects.insert(object).second || object->has_custom_layering() ||
-                object->is_mm_painted() || has_manual_support(*object))
+            if (object->instances.size() != 1 || !objects.insert(object).second || object->has_custom_layering() || object->is_mm_painted())
                 return false;
+            const int         tool = item.extrude_ids.front();
+            PrintObjectConfig cfg  = PrintObject::object_config_from_model_object(defaults, *object, print_config.filament_diameter.size());
+            if (tool <= 0 || (common_tool >= 0 && tool != common_tool) ||
+                (cfg.support_filament.value != 0 && cfg.support_filament.value != tool) ||
+                (cfg.support_interface_filament.value != 0 && cfg.support_interface_filament.value != tool))
+                return false;
+            common_tool         = tool;
+            const bool raft_off = cfg.raft_mode.value == RaftMode::Legacy && cfg.raft_layers.value == 0;
+            if (cfg.raft_mode.value != RaftMode::CuraV1 && !raft_off)
+                return false;
+            // Only these neighbours keep their ordinary raft/support reservation.
+            // The other compatible plates may still share a raft with one another.
+            if (cfg.enforce_support_layers.value > 0 || has_manual_support(*object))
+                continue;
             for (const ModelVolume* volume : object->volumes) {
                 if (!volume->is_model_part())
                     return false;
@@ -384,30 +467,36 @@ bool prepare_compact_raft_arrangement(ArrangePolygons&          selected,
                     if (key != "extruder")
                         return false;
             }
-            const int tool = item.extrude_ids.front(); // one-based, including object/volume overrides
-            if (tool <= 0 || (common_extruder >= 0 && tool != common_extruder))
+            if (raft_off)
+                continue;
+            if (cfg.enable_support.value) {
+                const auto* fuzzy = object->get_config_value<ConfigOptionEnum<FuzzySkinType>>(config, "fuzzy_skin");
+                if (!is_auto(cfg.support_type.value) || cfg.slicing_mode.value != SlicingMode::Regular ||
+                    (fuzzy && fuzzy->value != FuzzySkinType::None) || cfg.xy_contour_compensation.value != 0. ||
+                    object->is_fuzzy_skin_painted() || !is_supported_vertical_prism(item))
+                    continue;
+                // Compare the effective raft recipes after proving that the
+                // support switch adds no external support. cfg is a local copy.
+                cfg.enable_support.value = false;
+            } else if (!item.allow_raft_bed_clipping)
                 return false;
-            const PrintObjectConfig cfg = PrintObject::object_config_from_model_object(defaults, *object,
-                                                                                       print_config.filament_diameter.size());
-            if (cfg.raft_mode.value != RaftMode::CuraV1 || cfg.enable_support.value || cfg.enforce_support_layers.value > 0 ||
-                cfg.raft_base_layers.value <= 0 || cfg.raft_surface_layers.value <= 0 || cfg.raft_interface_layers.value < 0 ||
-                (cfg.support_filament.value != 0 && cfg.support_filament.value != tool) ||
-                (cfg.support_interface_filament.value != 0 && cfg.support_interface_filament.value != tool))
+            if (cfg.raft_base_layers.value <= 0 || cfg.raft_surface_layers.value <= 0 || cfg.raft_interface_layers.value < 0)
                 return false;
-            // Intentionally conservative: do not infer compatibility across
-            // different layer/raft/motion/geometry settings before slicing.
-            if (common && !common->equals(cfg))
-                return false;
-            common          = cfg;
-            common_extruder = tool;
-            participants.push_back(&item);
+            // An inactive overhang threshold cannot affect the raft recipe.
+            // Keep every other effective setting (including support style and tools).
+            cfg.support_threshold_angle = defaults.support_threshold_angle;
+            auto cohort                 = cohorts.try_emplace(std::move(cfg)).first;
+            cohort->second.push_back(&item);
+            if (largest == cohorts.end() || cohort->second.size() > largest->second.size())
+                largest = cohort;
         }
     }
-    if (participants.size() < 2)
+    if (largest == cohorts.end() || largest->second.size() < 2)
         return false;
 
-    const auto&          cfg    = *common;
-    const double         nozzle = print_config.nozzle_diameter.get_at(common_extruder - 1);
+    const auto&          participants = largest->second;
+    const auto&          cfg          = largest->first;
+    const double         nozzle       = print_config.nozzle_diameter.get_at(common_tool - 1);
     const RaftPlanConfig plan   = resolve_cura_raft_plan_config(print_config, cfg, nozzle, nozzle);
     if (!build_cura_raft_phase_plan(plan).validate())
         return false;
@@ -427,8 +516,10 @@ bool prepare_compact_raft_arrangement(ArrangePolygons&          selected,
     full_margin += width * 0.5 + 0.05;
     if (!std::isfinite(full_margin) || full_margin <= 0.)
         return false;
-    for (ArrangePolygon* item : participants)
+    for (ArrangePolygon* item : participants) {
         item->compact_raft_obstacle_margin = std::max(full_margin, item->minimum_inflation);
+        item->compact_raft_outline_margin = margins.widest();
+    }
     BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft eligible=" << participants.size() << " obstacle_margin_mm=" << full_margin;
     return true;
 }

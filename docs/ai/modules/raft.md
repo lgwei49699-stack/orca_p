@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "raft",
-  "source_fingerprint": "sha256:50217d3393e9dd2582f56ce00b3dca4eccceb6bc0639e0484bdfbbf6c42aa202",
-  "reason": "2026-11-11：核对共享 PrintConfig 的 CLI 帮助差异，筏层参数及路径实现保持原值。"
+  "source_fingerprint": "sha256:725ddc4b9eb4ab07633899d58c42bc79442df264009687f7a68365657fe380b6",
+  "reason": "2026-11-13：同一盘同时验证五层共享筏层和零筏层件的实体首层；候选评分在排盘时估算，实际合并仍按各物理层执行。"
 }
 -->
 

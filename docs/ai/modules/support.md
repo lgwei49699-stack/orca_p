@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:9cb5e744a04077c8defef203c32f60475106331e4e8ff108988c4865be91a895",
-  "reason": "2026-11-11：核对共享 PrintConfig 的分盘帮助文本，支撑配置、生成和间距处理沿用原实现。"
+  "source_fingerprint": "sha256:ba840d266b529a5fa9f9094e530845b39c2977e23ce0114eda3d13276c9e4949",
+  "reason": "2026-11-13：混合排布保留实际树支撑的间距，九件工程核对树支撑及其到相邻方块的挤出路径。"
 }
 -->
 

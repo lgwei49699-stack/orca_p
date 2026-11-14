@@ -3861,6 +3861,7 @@ TEST_CASE("Arranging mixed rafts reserves generated contacts and the unrafted ob
         params.align_center = Vec2d(0.25, 0.75);
     update_arrange_params(params, &config, selected);
     REQUIRE(prepare_mixed_raft_clearance(selected, fixed, config, params));
+    prepare_compact_raft_arrangement(selected, fixed, config, params);
     update_selected_items_inflation(selected, &config, params);
     update_unselected_items_inflation(fixed, &config, params);
     arrangement::arrange(selected, fixed, get_shrink_bedpts(&config, params), params);
@@ -3942,15 +3943,71 @@ TEST_CASE("Compact raft arrangement feeds one shared raft per physical layer on 
     REQUIRE(all_raft_volume(print) == Approx(volume));
     require_shared_rafts_are_disjoint(print);
 
-    // A raft-off override switches the next arrange back to mixed clearance.
+    // The off object retains its first-layer clearance while the other three can share.
     disable_test_raft(*model.objects.back());
     selected.clear();
     for (ModelObject* object : model.objects)
         selected.push_back(get_instance_arrange_poly(object->instances.front(), config));
     REQUIRE(prepare_mixed_raft_clearance(selected, fixed, config, params));
-    REQUIRE_FALSE(prepare_compact_raft_arrangement(selected, fixed, config, params));
-    for (const auto& item : selected)
-        REQUIRE(item.compact_raft_obstacle_margin == 0.);
+    REQUIRE(prepare_compact_raft_arrangement(selected, fixed, config, params));
+    for (size_t i = 0; i < selected.size(); ++i)
+        REQUIRE((selected[i].compact_raft_obstacle_margin > 0.) == (i < 3));
+}
+
+TEST_CASE("Layered mixed plates share rafted cubes while protecting an unrafted cube and tree support",
+          "[SupportMaterial][Raft][Clearance][Arrange][Compact]")
+{
+    DynamicPrintConfig config = raft_bed_test_config();
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+    config.set("enable_support", true);
+    config.set("raft_interface_layers", 2);
+    config.set("raft_surface_layers", 2);
+    Model model;
+    for (size_t i = 0; i < 8; ++i)
+        add_raft_bed_test_cube(model, 10.1, Vec3d::Zero());
+    ModelObject* off = model.objects.back();
+    disable_test_raft(*off);
+    ModelObject* sphere = model.add_object();
+    sphere->add_volume(make_sphere(5.05));
+    sphere->add_instance();
+    sphere->ensure_on_bed();
+
+    ArrangePolygons selected, fixed;
+    for (ModelObject* object : model.objects)
+        selected.push_back(get_instance_arrange_poly(object->instances.front(), config));
+    ArrangeParams params;
+    params.parallel        = false;
+    params.allow_rotations = true;
+    params.progressind     = {};
+    REQUIRE(prepare_mixed_raft_clearance(selected, fixed, config, params));
+    REQUIRE(prepare_compact_raft_arrangement(selected, fixed, config, params));
+    update_selected_items_inflation(selected, &config, params);
+    arrangement::arrange(selected, fixed, get_shrink_bedpts(&config, params), params);
+    for (auto& item : selected) {
+        REQUIRE(item.bed_idx == 0);
+        item.apply();
+    }
+
+    Print print;
+    REQUIRE_NOTHROW(process_raft_bed_test(print, model, config));
+    REQUIRE_NOTHROW(print.validate_raft_clearance());
+    REQUIRE(print.objects().size() == 9);
+    std::array<size_t, 5> owners{};
+    for (const PrintObject* object : print.objects()) {
+        if (object->model_object()->id() == off->id()) {
+            REQUIRE_FALSE(object->has_raft());
+        } else if (object->model_object()->id() == sphere->id()) {
+            REQUIRE(object->support_layers().size() > owners.size());
+        } else {
+            REQUIRE(object->support_layers().size() >= owners.size());
+            for (size_t layer = 0; layer < owners.size(); ++layer) {
+                REQUIRE(object->support_layers()[layer]->raft_merge_backup != nullptr);
+                owners[layer] += !object->support_layers()[layer]->support_fills.empty();
+            }
+        }
+    }
+    for (size_t count : owners)
+        REQUIRE(count == 1);
 }
 
 TEST_CASE("Large rafted models arrange and slice with clipped raft paths on both printer sizes", "[SupportMaterial][Raft][BedClip][Arrange]")
