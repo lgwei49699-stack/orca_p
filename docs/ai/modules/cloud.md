@@ -4,7 +4,7 @@
 {
   "id": "cloud",
   "source_fingerprint": "sha256:19b821471654d45a26d3f834f9d828329f50ebb0ca50b66c136dd92a6db4ff74",
-  "reason": "2026-11-06 整理历史文档：核对当前源码已包含工程有效工艺优先、嵌入工艺补缺逻辑；10 月撤回副本仅为历史，未撤回当前实现。本次无 C++、配置或 GUI 行为变更；历史验证不代表本轮重跑。"
+  "reason": "2026-12-08 收录用户版数据同步评估、桌面与后端参数对照及 EPONE 导入复查。区分管理版发布、用户版读取、工程当前选择与盘级打印，相关源码和指纹沿用本分支基线。"
 }
 -->
 
@@ -40,6 +40,10 @@ Advancer3 请求使用 MAC 作为 `deviceId`，发送 `levelingBeforePrint`、`m
 打印设备列表在 QA／正式环境均使用 modelcenter 的 `/app/print3dModel/manage/v1/md/query`，由 `device_query_url` 单独选择地址。不得改回通用业务网关的 `/app/print3d/manage/v1/md/query`：二者返回不同设备集合，仅将旧网关域名换成 qa-print 也无法补齐设备。认证、云方案、动态耗材、耗材槽位、上传授权及打印命令继续使用各自原有地址；本次只读对照和目标设备字段检查见[Advancer3 记录](../validation/2026-10-09-adv3-custom-feasibility.md)。CLI 无此云设备选择功能。
 
 云端工艺采用 [GFDCloudPreset.hpp](../../../src/slic3r/Utils/GFDCloudPreset.hpp) 按工艺键合成有效配置：完整工程快照优先，缺键才从嵌入工艺补充。嵌入预设可能只是继承差量，不能直接用它覆盖通用默认值或已有本地工艺。显式 0/百分比保留；新建、替换、另存共用此结果，本地名称及机器绑定沿用原规则。没有完整工程的旧包仍取嵌入值；本次不改变机器/耗材分支和上传格式。CLI 无云方案导入管理命令。回归和待 GUI 项见 [EPONE 云端导入记录](../validation/2026-10-24-epone-cloud-preset-roundtrip.md)。
+
+桌面与两个后端的接口、档位及实际参数差异见 [Orca 云方案与耗材同步流程图及四份 3MF 复算](../validation/2026-11-27-cloud-parameters.md)。
+
+智小白 PC 一期的用户设备绑定、同型号换机、逐槽耗材与工艺选择、跨端任务记录见[数据同步可行性评估](../validation/2026-12-02-pc-data-sync-feasibility.md)。
 
 ## 失败与取消
 
