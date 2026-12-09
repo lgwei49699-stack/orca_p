@@ -81,6 +81,7 @@ TEST_CASE("Compact rafts only opt in uniform independent support-free objects", 
     SECTION("forced support") { second->config.set("enforce_support_layers", 1); }
     SECTION("skirt") { config.set("skirt_loops", 1); }
     SECTION("sequential") { params.is_seq_print = true; }
+    SECTION("raft sharing is disabled for this arrangement") { params.allow_raft_sharing = false; }
     SECTION("layer height differs") { second->config.set("layer_height", 0.16); }
     SECTION("raft flow differs") { second->config.set_key_value("raft_base_flow", new ConfigOptionPercent(80.)); }
     SECTION("segmentation differs") { second->config.set("raft_segmented", true); }
@@ -112,9 +113,10 @@ TEST_CASE("Compact rafts only opt in uniform independent support-free objects", 
     REQUIRE(prepare_compact_raft_arrangement(selected, fixed, config, params) == eligible);
     REQUIRE(selected.front().minimum_inflation == original);
     REQUIRE((selected.front().compact_raft_obstacle_margin > 0.) == eligible);
-    // Re-evaluation must clear an earlier eligibility proof.
-    params.is_seq_print = true;
+    // Re-evaluation after turning off sharing must keep only the independent reservation.
+    params.allow_raft_sharing = false;
     REQUIRE_FALSE(prepare_compact_raft_arrangement(selected, fixed, config, params));
+    REQUIRE(selected.front().minimum_inflation == original);
     REQUIRE(selected.front().compact_raft_obstacle_margin == 0.);
     for (const auto& item : fixed)
         REQUIRE(item.compact_raft_obstacle_margin == 0.);

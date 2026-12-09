@@ -4443,6 +4443,13 @@ msgstr "自动旋转以优化自动摆放效果"
 msgid "Allow multiple materials on same plate"
 msgstr "允许同一盘中包含多种材料"
 
+msgid "Allow raft sharing during arrangement"
+msgstr "分盘时允许共享垫层"
+
+msgid ""
+"Set to 0 to reserve separate space for each Cura V1 raft during arrangement."
+msgstr "设为 0 时，分盘按每件 Cura V1 垫层独立预留空间。"
+
 msgid "Avoid extrusion calibration region"
 msgstr "避开挤出标定区域"
 

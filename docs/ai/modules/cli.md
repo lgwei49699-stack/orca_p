@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:069c216c7efb6541adef7efdffed0cf27cde9f50572fb556fa6156770584d0ab",
-  "reason": "2026-11-11：核对三种调用方式的路由、显式来源号约束、颜色优先级及 JSON 盘号；联合模式复用既有参数和结果结构。"
+  "source_fingerprint": "sha256:3a8a363fc78b314b737024785e1049b40703a5131b81adab312b7c44c00ad256",
+  "reason": "2026-12-09 注册分盘专用开关并核对单盘、多盘、来源组和颜色入口的选项传递。"
 }
 -->
+
+## 分盘时预留独立垫层空间
+
+`--arrange-raft-sharing 0` 让 Orca 按每件 Cura V1 垫层独立占位分盘。省略或传 `1` 时，兼容件可以按共享垫层收紧间距。该开关作用于单盘、多盘、按来源组及按颜色的分盘入口。切片仍读取各对象的最终底座工艺。桌面对应「分盘时允许共享垫层」。 [分盘规则](arrangement.md) · [验证记录](../validation/2026-11-13-compact-raft-support.md)
 
 ## 按来源组分盘
 

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-parameters",
-  "source_fingerprint": "sha256:a438662f7724f6f5717384f4179627b814d725b531abd77d16667ea95943f069",
-  "reason": "2026-11-11：PrintConfig 改动位于 CLI 分组参数的帮助文字，GUI 参数注册、默认值及显示逻辑沿用原实现。"
+  "source_fingerprint": "sha256:394f92a7708c1272812dcb6867e3b9af830d39f1893c30d0e45b89e1fa12cd59",
+  "reason": "2026-12-09 FFF 逐层自动摆放面板接入共享垫层开关，读取、保存和重置使用应用偏好。"
 }
 -->
 

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:496d33528698c05322bdc358fdc814665c29f12cda0a53fada159a4a95678664",
-  "reason": "2026-11-11：PrintConfig 差异只涉及 CLI 分组帮助，墙参数、路径生成及默认值相同。"
+  "source_fingerprint": "sha256:6d00d6f897939165c13336e751bf40829af4413ad60f937bd47a7022a24f9cd8",
+  "reason": "2026-12-09 核对新增键属于 CLI 分盘变换配置，墙线继续读取对象的有效工艺。"
 }
 -->
 

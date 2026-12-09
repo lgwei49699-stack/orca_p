@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:267fd54cc5a11f1b77a623884e93875c7a9484daf2c9123dfb2ab67caa5f1b62",
-  "reason": "2026-11-11：共享 PrintConfig 差异限于 CLI 分组说明，SLA 支撑和切片配置无变更。"
+  "source_fingerprint": "sha256:a7f871a4486a9f074ee868aa76893f8e7d75e3e3e0c238b8382fdb5c8203d5f6",
+  "reason": "2026-12-09 开关的桌面入口限 FFF，Cura V1 共享垫层候选沿用 FFF 技术检查。"
 }
 -->
 

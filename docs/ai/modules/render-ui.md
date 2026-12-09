@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "render-ui",
-  "source_fingerprint": "sha256:fcb466b27fd1fa9fdd8e482054e45085b77efad4aac4d680d175d9a635731ea9",
-  "reason": "2026-10-31：依赖的 GUI_Factories 只增加两个盘修复菜单及委托，未改渲染、绘制顺序或控件机制；入口正文在 scene-editing，本模块无需新增业务说明。"
+  "source_fingerprint": "sha256:09459fb6b608fb42c3e097922e822f754adbd7500c6561ffb1185418f5834b5c",
+  "reason": "2026-12-09 开关在 FFF 自动摆放弹窗内，沿用现有 ImGui 勾选框及偏好保存。"
 }
 -->
 

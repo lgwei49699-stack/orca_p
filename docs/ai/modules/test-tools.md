@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:d789a8f595f5c3f95a4cdc2560a6b2aa58131ed24ffe2d1ea08de84080cbc230",
-  "reason": "2026-11-14：混合间距回退用例断言所有模型的完整排布结果，独立兼容盘同样保持原位。"
+  "source_fingerprint": "sha256:82870704341b15e392fe67289e557f9dd2f7451d2358184286f8d0388432f990",
+  "reason": "2026-12-09 扩展共享垫层准备测试，核对关闭后清理共享标记并保留独立占位。"
 }
 -->
 

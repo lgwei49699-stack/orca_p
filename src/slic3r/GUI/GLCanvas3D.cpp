@@ -1074,6 +1074,9 @@ void GLCanvas3D::load_arrange_settings()
     if (!en_allow_multiple_materials_str.empty())
         m_arrange_settings_fff.allow_multi_materials_on_same_plate = (en_allow_multiple_materials_str == "1" || en_allow_multiple_materials_str == "true");
 
+    const std::string raft_sharing = wxGetApp().app_config->get("arrange", "allow_raft_sharing");
+    if (!raft_sharing.empty())
+        m_arrange_settings_fff.allow_raft_sharing = (raft_sharing == "1" || raft_sharing == "true");
 
     if (!en_rot_fff_seqp_str.empty())
         m_arrange_settings_fff_seq_print.enable_rotation = (en_rot_fff_seqp_str == "1" || en_rot_fff_seqp_str == "true");
@@ -5640,6 +5643,7 @@ bool GLCanvas3D::_render_arrange_menu(float left, float right, float bottom, flo
     float window_width  = minimal_slider_width + 2 * slider_icon_width;
     auto &appcfg = wxGetApp().app_config;
     PrinterTechnology ptech = current_printer_technology();
+    const bool show_raft_sharing = ptech == ptFFF && &settings_out == &m_arrange_settings_fff;
 
     bool settings_changed = false;
     float dist_min = 0.f;  // 0 means auto
@@ -5698,6 +5702,12 @@ bool GLCanvas3D::_render_arrange_menu(float left, float right, float bottom, flo
         settings_changed = true;
     }
 
+    if (show_raft_sharing && imgui->bbl_checkbox(_L("Allow raft sharing during arrangement"), settings.allow_raft_sharing)) {
+        settings_out.allow_raft_sharing = settings.allow_raft_sharing;
+        appcfg->set("arrange", "allow_raft_sharing", settings_out.allow_raft_sharing);
+        settings_changed = true;
+    }
+
     // only show this option if the printer has micro Lidar and can do first layer scan
     DynamicPrintConfig &current_config = wxGetApp().preset_bundle->printers.get_edited_preset().config;
     const bool has_lidar = wxGetApp().preset_bundle->is_bbl_vendor();
@@ -5752,6 +5762,8 @@ bool GLCanvas3D::_render_arrange_menu(float left, float right, float bottom, flo
         appcfg->set("arrange", dist_key, float_to_string_decimal_point(settings_out.distance));
         appcfg->set("arrange", rot_key, settings_out.enable_rotation ? "1" : "0");
         appcfg->set("arrange", align_to_y_axis_key, settings_out.align_to_y_axis ? "1" : "0");
+        if (show_raft_sharing)
+            appcfg->set("arrange", "allow_raft_sharing", settings_out.allow_raft_sharing);
         settings_changed = true;
     }
     ImGui::PopStyleVar(1);

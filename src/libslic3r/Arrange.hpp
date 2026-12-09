@@ -153,6 +153,7 @@ struct ArrangeParams {
     //BBS: add specific arrange params
     bool  allow_multi_materials_on_same_plate = true;
     bool  avoid_extrusion_cali_region         = true;
+    bool  allow_raft_sharing                  = true;
     bool  is_seq_print                        = false;
     bool  align_to_y_axis                     = false;
     float bed_shrink_x = 1;
@@ -192,6 +193,7 @@ struct ArrangeParams {
         ret += "\"do_final_align\":" + std::to_string(do_final_align) + ",";
         ret += "\"allow_multi_materials_on_same_plate\":" + std::to_string(allow_multi_materials_on_same_plate) + ",";
         ret += "\"avoid_extrusion_cali_region\":" + std::to_string(avoid_extrusion_cali_region) + ",";
+        ret += "\"allow_raft_sharing\":" + std::to_string(allow_raft_sharing) + ",";
         ret += "\"is_seq_print\":" + std::to_string(is_seq_print) + ",";
         ret += "\"bed_shrink_x\":" + std::to_string(bed_shrink_x) + ",";
         ret += "\"bed_shrink_y\":" + std::to_string(bed_shrink_y) + ",";

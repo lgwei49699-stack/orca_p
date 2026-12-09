@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "fill",
-  "source_fingerprint": "sha256:a4f94eae5dfa655a91fc8a11a7af7c16881f53bd838a42696704df1f600564d6",
-  "reason": "2026-11-13：共享切片测试补充筏层混摆用例；核对填充模块只关联测试文件，未调整填充参数及挤出生成。"
+  "source_fingerprint": "sha256:fbfb88a24c0794a5d5519bfa0a280e88c4819a91e85911e8f220ecd52d2baf5a",
+  "reason": "2026-12-09 核对新增键只供分盘候选选择，填充仍使用对象的有效工艺。"
 }
 -->
 

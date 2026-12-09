@@ -409,7 +409,7 @@ bool prepare_compact_raft_arrangement(ArrangePolygons&          selected,
             item.compact_raft_obstacle_margin = 0.;
             item.compact_raft_outline_margin  = 0.;
         }
-    if (params.is_seq_print || selected.empty() ||
+    if (!params.allow_raft_sharing || params.is_seq_print || selected.empty() ||
         std::any_of(selected.begin(), selected.end(), [](const ArrangePolygon& item) { return item.is_virt_object; }))
         return false;
     if (const auto* technology = config.option<ConfigOptionEnum<PrinterTechnology>>("printer_technology");

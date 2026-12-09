@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "raft",
-  "source_fingerprint": "sha256:725ddc4b9eb4ab07633899d58c42bc79442df264009687f7a68365657fe380b6",
-  "reason": "2026-11-13：同一盘同时验证五层共享筏层和零筏层件的实体首层；候选评分在排盘时估算，实际合并仍按各物理层执行。"
+  "source_fingerprint": "sha256:b0f36a01d3b17821ce5634b1a34c0b4046707742a2c4d0814aad0cee54d99d2d",
+  "reason": "2026-12-09 分盘可关闭共享间距。实际垫层生成、合并和碰撞检查读取切片工艺与最终位置。"
 }
 -->
 

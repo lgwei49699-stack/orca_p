@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "adhesion",
-  "source_fingerprint": "sha256:411e70e5b41043e5c608cbdf0ee628dc258b79ca2e0a4ab8e07bf86aa2382e3e",
-  "reason": "2026-11-13：混合盘沿用无筏件的 Brim、支撑间距；带 Brim、固定件、无 Brim 对照覆盖共享核心和实际切片。"
+  "source_fingerprint": "sha256:f840cfb19a478b1d9fd340264ffb48eeb744436badac60f9f871d0db9225fdd6",
+  "reason": "2026-12-09 分盘开关作用于兼容垫层候选，已有 Brim 占位与贴床件保护仍参与分盘。"
 }
 -->
 

@@ -2197,6 +2197,7 @@ int CLI::run(int argc, char **argv)
     if (arrange_spacing_option)
         arrange_spacing = arrange_spacing_option->value;
 
+    const bool arrange_raft_sharing = m_config.opt_bool("arrange_raft_sharing");
     const bool ignore_wipe_tower = m_config.opt_bool("ignore_wipe_tower");
     bool cli_arrange_wipe_tower_positions_updated = false;
 
@@ -5603,6 +5604,8 @@ int CLI::run(int argc, char **argv)
             BOOST_LOG_TRIVIAL(info) << "auto_plate is set to " << m_config.opt_int("auto_plate") << ", will be used during arrange process";
         } else if (opt_key == "arrange_spacing") {
             BOOST_LOG_TRIVIAL(info) << "arrange_spacing = " << m_config.opt_float("arrange_spacing") << " mm";
+        } else if (opt_key == "arrange_raft_sharing") {
+            BOOST_LOG_TRIVIAL(info) << "arrange_raft_sharing = " << arrange_raft_sharing;
         } else if (opt_key == "ignore_wipe_tower") {
             BOOST_LOG_TRIVIAL(info) << "ignore_wipe_tower = " << m_config.opt_bool("ignore_wipe_tower");
         } else if (opt_key == "split_by_color") {
@@ -6024,6 +6027,7 @@ int CLI::run(int argc, char **argv)
                 arrange_cfg.clearance_radius = clearance_radius;
                 arrange_cfg.printable_height = print_height;
                 arrange_cfg.min_obj_distance = (arrange_spacing > 0) ? scaled(arrange_spacing) : 0;
+                arrange_cfg.allow_raft_sharing = arrange_raft_sharing;
                 if (arrange_cfg.is_seq_print) {
                     arrange_cfg.bed_shrink_x = BED_SHRINK_SEQ_PRINT;
                     arrange_cfg.bed_shrink_y = BED_SHRINK_SEQ_PRINT;
@@ -6463,6 +6467,7 @@ int CLI::run(int argc, char **argv)
                 arrange_cfg.clearance_radius                   = clearance_radius;
                 arrange_cfg.printable_height                    = print_height;
                 arrange_cfg.min_obj_distance = (arrange_spacing > 0) ? scaled(arrange_spacing) : 0;
+                arrange_cfg.allow_raft_sharing = arrange_raft_sharing;
                 if (arrange_cfg.is_seq_print) {
                     arrange_cfg.bed_shrink_x = BED_SHRINK_SEQ_PRINT;
                     arrange_cfg.bed_shrink_y = BED_SHRINK_SEQ_PRINT;
@@ -7398,7 +7403,7 @@ int CLI::run(int argc, char **argv)
             //already processed before
         } else if (opt_key == "auto_plate") {
             //will be used during arrange process
-        } else if (opt_key == "arrange_spacing") {
+        } else if (opt_key == "arrange_spacing" || opt_key == "arrange_raft_sharing") {
             //will be used during arrange process
         } else if (opt_key == "ignore_wipe_tower") {
             //already applied after process settings were loaded

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:ba840d266b529a5fa9f9094e530845b39c2977e23ce0114eda3d13276c9e4949",
-  "reason": "2026-11-13：混合排布保留实际树支撑的间距，九件工程核对树支撑及其到相邻方块的挤出路径。"
+  "source_fingerprint": "sha256:cea5b8f339c3363a5b57485b20c43ffb66009d1f534480fe1cfef00646cafbbf",
+  "reason": "2026-12-09 独立分盘继续使用已有支撑预留，分盘开关在准备共享候选时生效。"
 }
 -->
 

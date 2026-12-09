@@ -8087,6 +8087,12 @@ CLITransformConfigDef::CLITransformConfigDef()
     def->cli_params = "spacing";
     def->set_default_value(new ConfigOptionFloat(0.f));
 
+    def = this->add("arrange_raft_sharing", coBool);
+    def->label = L("Allow raft sharing during arrangement");
+    def->tooltip = L("Set to 0 to reserve separate space for each Cura V1 raft during arrangement.");
+    def->cli = "arrange-raft-sharing";
+    def->set_default_value(new ConfigOptionBool(true));
+
     def = this->add("ignore_wipe_tower", coBool);
     def->label = L("Ignore Wipe Tower");
     def->tooltip = L("Disable the wipe tower for CLI arranging and slicing, regardless of loaded process settings.");

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:37f10f8c37c32ad3527f27301b8380acdf51063a068f8a26a00ff4be771e909c",
-  "reason": "2026-11-11：核对局部 OBJ 面色、全局色表、显式对应槽及新模式逐盘擦料塔；已用真实工程和切片检查。"
+  "source_fingerprint": "sha256:6928faec2dfb2067efa4d7d0cc3a7a391649541badf2a265f233e6ba61d0ab7f",
+  "reason": "2026-12-09 共享垫层开关进入原分盘参数，耗材绑定及擦料塔占位继续按现有配置计算。"
 }
 -->
 

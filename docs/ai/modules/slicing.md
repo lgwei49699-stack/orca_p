@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:4ca6db02b39a4ae19f20b88d06c862f234f50f47116162a233e3e895863f4c4b",
-  "reason": "2026-11-11：共享 PrintConfig 的两项 CLI 提示发生变化；切片层规划沿用既有实现，联合模式使用已确认的真实多盘布局。"
+  "source_fingerprint": "sha256:adbca44ba8d8f2dd62bd777cd66b45b991ba2b9562897da8295d09f8f9e127da",
+  "reason": "2026-12-09 新增 CLI 开关用于决定导入后的模型位置。正式切片继续按各对象的底座工艺生成挤出路径。"
 }
 -->
 

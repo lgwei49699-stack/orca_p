@@ -484,6 +484,7 @@ public:
         bool  enable_rotation    = false;
         bool  allow_multi_materials_on_same_plate = true;
         bool  avoid_extrusion_cali_region = true;
+        bool  allow_raft_sharing = true;
         //BBS: add more arrangeSettings
         bool is_seq_print        = false;
         bool  align_to_y_axis    = false;

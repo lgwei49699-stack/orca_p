@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:f28a0eb980e63a9bf81fa72bc2d8569a311c09eee61d9bf3a250ddc94b3cefd6",
-  "reason": "2026-11-11：核对 PrintConfig 的两个 CLI 提示，配置项名称、类型、预设和默认值相同。"
+  "source_fingerprint": "sha256:67f7efa620b8f82805c13ea1996308799a64229bf6ec12ae5993aa4e79d055e9",
+  "reason": "2026-12-09 新增键定义于 CLI 变换配置，桌面对应偏好存于 AppConfig。"
 }
 -->
 
