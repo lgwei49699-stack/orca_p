@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gcode-export",
-  "source_fingerprint": "sha256:1877756b2ee4d0ffe0a0eb3d79582399314dbe0454c124f7062bb06bc81ec8c5",
-  "reason": "2026-11-11：共享配置变更为 CLI 提示文本；联合模式向已有导出流程提供实际盘和材料映射，检查包内 G-code。"
+  "source_fingerprint": "sha256:8cd591dee6088f39837294f712363fce171dce821d9cf9df73a01ea39689a3af",
+  "reason": "2026-12-17 复核。新工艺枚举随现有配置导出，路径由上游筏层生成器提供，G-code 格式、对象标签和高度规则不变，原正文适用。"
 }
 -->
 

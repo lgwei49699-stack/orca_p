@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:496d33528698c05322bdc358fdc814665c29f12cda0a53fada159a4a95678664",
-  "reason": "2026-11-11：PrintConfig 差异只涉及 CLI 分组帮助，墙参数、路径生成及默认值相同。"
+  "source_fingerprint": "sha256:ec929d92972d8eac4c752f053ebd55bf5cc81534d7dd5fa44fc339961c845fd5",
+  "reason": "2026-12-17 复核。新增 PrintConfig 枚举只在筏层规划阶段选择外轮廓，没有改动模型墙生成和缝隙填充，原正文适用。"
 }
 -->
 

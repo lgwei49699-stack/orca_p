@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cloud",
-  "source_fingerprint": "sha256:19b821471654d45a26d3f834f9d828329f50ebb0ca50b66c136dd92a6db4ff74",
-  "reason": "2026-12-08 收录用户版数据同步评估、桌面与后端参数对照及 EPONE 导入复查。区分管理版发布、用户版读取、工程当前选择与盘级打印，相关源码和指纹沿用本分支基线。"
+  "source_fingerprint": "sha256:d13d48660f7bd117970c89a0141c672abb04151a8704ab8cebd3e631eafdc74c",
+  "reason": "2026-12-17 复核。Tab.cpp 新行仅注册筏层工艺选项，沿用工艺预设的现有序列化，未改变云端传输、隔离和同步策略，原正文适用。"
 }
 -->
 

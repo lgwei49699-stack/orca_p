@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "fill",
-  "source_fingerprint": "sha256:a4f94eae5dfa655a91fc8a11a7af7c16881f53bd838a42696704df1f600564d6",
-  "reason": "2026-11-13：共享切片测试补充筏层混摆用例；核对填充模块只关联测试文件，未调整填充参数及挤出生成。"
+  "source_fingerprint": "sha256:927819ba3c2b7bc4dc6b6abe6bea185e9253797c5217b7754aeb808ced131779",
+  "reason": "2026-12-17 复核。共享配置和支撑测试扩展了筏层形状，填充器使用生成的区域，模型填充方向、密度和路径算法不变，原正文适用。"
 }
 -->
 

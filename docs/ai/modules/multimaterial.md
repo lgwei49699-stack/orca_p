@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:37f10f8c37c32ad3527f27301b8380acdf51063a068f8a26a00ff4be771e909c",
-  "reason": "2026-11-11：核对局部 OBJ 面色、全局色表、显式对应槽及新模式逐盘擦料塔；已用真实工程和切片检查。"
+  "source_fingerprint": "sha256:dca7d560e7c57e1fc167822853d2e12a2173bb2a2f67474d7ab5f04b4cf1826d",
+  "reason": "2026-12-17 复核。筏层轮廓枚举不改变耗材映射、工具选择、冲刷或擦拭塔规则，原正文适用。"
 }
 -->
 

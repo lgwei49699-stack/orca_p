@@ -8,6 +8,7 @@
 #include "Layer.hpp"
 #include "MinimumSpanningTree.hpp"
 #include "Print.hpp"
+#include "RaftGeometry.hpp"
 #include "ShortestPath.hpp"
 #include "SupportCommon.hpp"
 #include "SVG.hpp"
@@ -1390,6 +1391,8 @@ void TreeSupport::generate_toolpaths()
         const ExPolygons raft_fill_bbox_areas =
             raft_fill_margin > 0 ? offset_ex(raft_areas, scale_(raft_fill_margin)) : raft_areas;
         const BoundingBox raft_fill_bbox = get_extents(raft_fill_bbox_areas);
+        const Polygons    contacts       = object_config.raft_outline_type.value == RaftOutlineType::Rectangle ? to_polygons(raft_areas) :
+                                                                                                                 Polygons{};
         for (; layer_nr < m_slicing_params.raft_layers(); ++layer_nr) {
             SupportLayer *ts_layer = m_object->get_support_layer(layer_nr);
             const RaftPhase phase = m_slicing_params.raft_phase(layer_nr);
@@ -1397,6 +1400,8 @@ void TreeSupport::generate_toolpaths()
                                   phase == RaftPhase::Interface ? object_config.raft_interface_margin.value :
                                                                   object_config.raft_surface_margin.value;
             ExPolygons phase_areas = margin > 0 ? offset_ex(raft_areas, scale_(margin)) : raft_areas;
+            if (object_config.raft_outline_type.value != RaftOutlineType::Model)
+                phase_areas = union_ex(make_raft_outline(to_polygons(phase_areas), object_config.raft_outline_type.value, contacts));
             phase_areas                         = clip_raft_areas_to_bed(phase_areas, raft_bed);
             ts_layer->raft_outline              = phase_areas;
             ts_layer->raft_geometry_outline     = phase_areas;

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-parameters",
-  "source_fingerprint": "sha256:a438662f7724f6f5717384f4179627b814d725b531abd77d16667ea95943f069",
-  "reason": "2026-11-11：PrintConfig 改动位于 CLI 分组参数的帮助文字，GUI 参数注册、默认值及显示逻辑沿用原实现。"
+  "source_fingerprint": "sha256:865b3f9e7bbbf75334997f38415ea0d591ec746293b33dd5d5a89b1050431e67",
+  "reason": "2026-12-17 复核。核对筏层形状控件的位置、可见性和启用条件。"
 }
 -->
 
@@ -24,6 +24,8 @@
 Tab 构造参数页及预设编辑状态，OptionsGroup／Field 处理值和显示单位；ParamsPanel 在全局与对象范围切换，GUI_ObjectSettings／ObjectTable 把覆盖写回模型。ConfigManipulation 根据组合规则调整可见／可用状态并提示不合法组合。
 
 ## 配置与约束
+
+在工艺高级模式的“筏层 → 筏层形状”增加“筏层轮廓类型”。Cura 风格 v1 显示，存在有效筏层时启用，独立于分块开关。传统模式隐藏。
 
 显示默认值、父预设继承值和对象显式覆盖必须区分；0 只有在具体选项定义允许时才有继承含义。内部单位及序列化键由 PrintConfig 决定，不能用控件文案推测。修改一项后需同步脏标记及后台失效；同时检查 CLI 反序列化后的相同有效值与处理规则，不能只让 GUI 控件正确。
 

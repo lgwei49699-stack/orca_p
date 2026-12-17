@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:ca7becd363ccded62b3d56acb4f2cc747775fc30ec9e3103a0a7588bfe6ac907",
-  "reason": "2026-11-11：核对两个现有 CLI 参数的新英文提示及其简体中文译文，msgfmt 检查通过。"
+  "source_fingerprint": "sha256:e2836d8c1c25bb998805964bcd2575db0a95bc412986503dc0dec5ea2c0736b1",
+  "reason": "2026-12-17 复核。默认轮廓使用独立的 Orca-style 翻译，第三项与提示统一改为倒角矩形（Chamfered Rectangle）。"
 }
 -->
 
@@ -63,6 +63,8 @@ MeshLib 本机评估 CLI 帮助移除worker路径，说明同进程SDK、协作�
 2026-10-31 重建统一为 MeshLib：体素输入、协作预算和新 CLI 帮助同步英文/简中；复用已有 SDK 不可用及非法数值翻译，保留其他语言。`msgfmt --check` 通过，真实 GUI 中英文排版仍待手测。
 
 ## 配置与约束
+
+“筏层轮廓类型”对应 Raft outline type，选项为 Orca 风格、Cura 风格、倒角矩形。第一项独立翻译 Orca-style，其他界面的 Model 仍显示“模型”。第三项英文为 Chamfered Rectangle，提示说明在空间允许时将四角切出 45° 斜边。
 
 云预设按机器隔离新增跨机型覆盖保护和未绑定机型的英文原文及简中翻译：前者引导使用“另存为”保留原参数，后者拒绝缺少机器绑定的云工艺。保留修复 CLI 既有翻译；msgfmt 通过不能代替真实弹窗中英文排版验收。
 

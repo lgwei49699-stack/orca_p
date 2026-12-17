@@ -236,6 +236,7 @@ TEST_CASE("Raft extrusion stays on a 100 mm bed around a 98 mm object", "[Suppor
 TEST_CASE("Raft clipping respects curved beds and excluded regions on another plate", "[SupportMaterial][Raft][BedBoundary]")
 {
     DynamicPrintConfig config = raft_bed_test_config();
+    config.set_deserialize_strict("raft_outline_type", GENERATE("model", "cura", "rectangle"));
     config.set("enable_arc_fitting", GENERATE(false, true));
     const Vec3d origin(150., -120., 0.);
     double      size = 20.;
@@ -1290,6 +1291,7 @@ TEST_CASE("Mixed unrafted brim and CuraV1 raft keep their physical first-layer f
         REQUIRE(normal_bed_temperature != std::string::npos);
         REQUIRE(normal_nozzle_temperature > cura_base_marker);
         REQUIRE(normal_bed_temperature > cura_base_marker);
+        gcode_stream.close();
         boost::filesystem::remove(gcode_path);
     };
 
@@ -1443,6 +1445,7 @@ TEST_CASE("Mixed same-Z CuraV1 and unrafted paths keep object-local layer contex
     REQUIRE(object_end != std::string::npos);
     const std::string cura_object_section = mixed_model_section.substr(object_begin, object_end - object_begin);
     REQUIRE(cura_object_section.find("F180") != std::string::npos);
+    gcode_stream.close();
     boost::filesystem::remove(gcode_path);
 }
 
@@ -1532,6 +1535,7 @@ TEST_CASE("ByObject restarts the physical first-layer transition for each object
     count_first_height(";HEIGHT:");
     count_first_height("; Z_HEIGHT:");
     REQUIRE(first_height_count >= 2);
+    gcode_stream.close();
     boost::filesystem::remove(gcode_path);
 }
 
@@ -1781,6 +1785,7 @@ TEST_CASE("Cura V1 model features use model-local layer ids above the raft", "[S
         layer_section(object->layers()[1]->print_z, object->layers()[2]->print_z);
     REQUIRE_FALSE(has_sloped_extrusion(first_model_layer_gcode));
     REQUIRE(has_sloped_extrusion(second_model_layer_gcode));
+    gcode_stream.close();
     boost::filesystem::remove(gcode_path);
 }
 
@@ -2147,6 +2152,7 @@ TEST_CASE("Cura V1 raft reaches support toolpaths and G-code phase controls", "[
     REQUIRE(first_model_layer_gcode.find("F660") != std::string::npos);
     REQUIRE(first_model_layer_gcode.find("F180") != std::string::npos);
     REQUIRE(first_model_layer_gcode.find("M204 P300") != std::string::npos);
+    gcode_stream.close();
     boost::filesystem::remove(gcode_path);
 
     const auto export_reapplied_config = [&](const DynamicPrintConfig &updated_config) {
@@ -2165,6 +2171,7 @@ TEST_CASE("Cura V1 raft reaches support toolpaths and G-code phase controls", "[
         updated_print.export_gcode(updated_gcode_path.string(), &updated_result, nullptr);
         std::ifstream updated_stream(updated_gcode_path.string());
         const std::string updated_gcode((std::istreambuf_iterator<char>(updated_stream)), std::istreambuf_iterator<char>());
+        updated_stream.close();
         boost::filesystem::remove(updated_gcode_path);
         return updated_gcode;
     };
@@ -3046,7 +3053,7 @@ TEST_CASE("Cura V1 raft air gap is independent from ordinary support Top Z dista
 
 TEST_CASE("Cura V1 exposes all dedicated Raft controls in Advanced mode", "[SupportMaterial][Raft][CuraV1][ConfigMode]")
 {
-    for (const char *key : {"raft_mode", "raft_airgap", "raft_layer_0_z_overlap", "raft_base_layers", "raft_interface_layers",
+    for (const char *key : {"raft_mode", "raft_outline_type", "raft_airgap", "raft_layer_0_z_overlap", "raft_base_layers", "raft_interface_layers",
                             "raft_surface_layers", "raft_base_layer_height",
                             "raft_base_line_width", "raft_base_line_spacing", "raft_base_flow", "raft_base_speed",
                             "raft_base_acceleration", "raft_base_fan_speed", "raft_base_wall_count", "raft_base_margin",
@@ -3586,6 +3593,7 @@ TEST_CASE("G-code emits shared rafts without assigning their cancellation to a s
     add_raft_bed_test_cube(model, 8., Vec3d(30., 40., 0.))->name = "left leg";
     add_raft_bed_test_cube(model, 8., Vec3d(41., 40., 0.))->name = "right leg";
     Print print;
+    print.is_BBL_printer() = false; // Match the Klipper vendor selection made by the GUI and CLI.
     process_raft_bed_test(print, model, config);
     const RaftMergeTemporaryPath output(".gcode");
     set_resources_dir((boost::filesystem::path(TEST_DATA_DIR).parent_path().parent_path() / "resources").string());
@@ -5435,19 +5443,151 @@ TEST_CASE("Raft geometry trial retains multi-instance sources", "[SupportMateria
         REQUIRE(source->support_layers().front()->raft_merge_backup == nullptr);
 }
 
-TEST_CASE("Raft geometry parameters round trip and do not change legacy defaults", "[SupportMaterial][Raft][Geometry]")
+TEST_CASE("Cura raft envelopes contain a curved footprint, holes and separate feet", "[SupportMaterial][Raft][Outline]")
+{
+    Polygon circle;
+    for (size_t i = 0; i < 120; ++i) {
+        const double angle = 2. * PI * double(i) / 120.;
+        circle.points.push_back(Point::new_scale(-40. + 12. * std::cos(angle), 20. + 12. * std::sin(angle)));
+    }
+    Polygon hole = clearance_rectangle(-42., 18., -38., 22.).contour;
+    hole.reverse();
+    const Polygons input{circle, hole, clearance_rectangle(-15., 35., -10., 40.).contour};
+    REQUIRE(make_raft_outline(input, RaftOutlineType::Model) == input);
+    REQUIRE(make_raft_outline({}, RaftOutlineType::Cura).empty());
+    REQUIRE(make_raft_outline({}, RaftOutlineType::Rectangle).empty());
+    const Polygons polygon = make_raft_outline(input, RaftOutlineType::Cura);
+    const Polygons box     = make_raft_outline(input, RaftOutlineType::Rectangle);
+    REQUIRE(polygon.size() == 1);
+    REQUIRE(polygon.front().size() > 4);
+    REQUIRE(polygon.front().size() <= 16);
+    REQUIRE(polygon_is_convex(polygon.front()));
+    REQUIRE(diff(input, polygon).empty());
+    REQUIRE(diff(Polygons{circle}, polygon).empty());
+    REQUIRE(diff(polygon, box).empty());
+    REQUIRE_FALSE(diff(box, polygon).empty());
+    REQUIRE(diff(input, box).empty());
+    REQUIRE(get_extents(box).polygon() == get_extents(input).polygon());
+    REQUIRE(box.front().size() == 7); // One square foot uses the top right corner.
+    REQUIRE(make_raft_outline(box, RaftOutlineType::Rectangle) == box);
+    REQUIRE(make_raft_outline(polygon, RaftOutlineType::Cura) == polygon);
+}
+
+TEST_CASE("A rectangular raft uses a single safe diagonal per free corner", "[SupportMaterial][Raft][Outline]")
+{
+    const double   radius = GENERATE(4., 30.);
+    const Polygons diamond{Polygon{
+        Points{Point::new_scale(-radius, 0.), Point::new_scale(0., -radius), Point::new_scale(radius, 0.), Point::new_scale(0., radius)}}};
+    const Polygons cut = make_raft_outline(diamond, RaftOutlineType::Rectangle);
+    REQUIRE(cut.size() == 1);
+    REQUIRE(cut.front().size() == 8);
+    REQUIRE(polygon_is_convex(cut.front()));
+    REQUIRE(diff(diamond, cut).empty());
+    REQUIRE(get_extents(cut).polygon() == get_extents(diamond).polygon());
+    size_t diagonals = 0;
+    for (const Line& edge : cut.front().lines()) {
+        const auto dx = std::abs(edge.b.x() - edge.a.x());
+        const auto dy = std::abs(edge.b.y() - edge.a.y());
+        if (dx != 0 && dy != 0) {
+            ++diagonals;
+            REQUIRE(dx == dy);
+            REQUIRE(dx == scale_(std::min(4., radius / 4.)));
+        }
+    }
+    REQUIRE(diagonals == 4);
+    const Polygons full{get_extents(diamond).polygon()};
+    REQUIRE(diff(full, make_raft_outline(full, RaftOutlineType::Rectangle)).empty());
+    const Polygons contacts{clearance_rectangle(1. - radius, 1. - radius, radius - 1., radius - 1.).contour};
+    const Polygons beveled = make_raft_outline(full, RaftOutlineType::Rectangle, contacts);
+    REQUIRE(beveled.front().size() == 8);
+    REQUIRE(diff(contacts, beveled).empty());
+    REQUIRE(diff(beveled, full).empty());
+    REQUIRE_FALSE(diff(full, beveled).empty());
+    REQUIRE(diff(full, make_raft_outline(full, RaftOutlineType::Rectangle, full)).empty());
+}
+
+TEST_CASE("Changing the Cura raft outline rebuilds every phase and restores the model paths", "[SupportMaterial][Raft][Outline]")
+{
+    const auto         style   = GENERATE(smsGrid, smsTreeOrganic, smsTreeSlim);
+    const auto         support = style == smsGrid ? stNormalAuto : stTreeAuto;
+    CAPTURE(style);
+    DynamicPrintConfig config  = raft_bed_test_config();
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(support));
+    config.set_key_value("support_style", new ConfigOptionEnum<SupportMaterialStyle>(style));
+    config.set("raft_surface_layers", 2);
+    TriangleMesh mesh = make_cube(40., 12., 0.8);
+    TriangleMesh leg  = make_cube(12., 27., 0.8);
+    leg.translate(0.f, 13.f, 0.f);
+    mesh.merge(leg);
+    Model        model;
+    ModelObject* object = model.add_object();
+    object->add_volume(std::move(mesh));
+    object->center_around_origin();
+    object->add_instance()->set_offset(Vec3d(50., 50., 0.));
+    object->ensure_on_bed();
+    Print print;
+    process_raft_bed_test(print, model, config);
+    const double              model_z = print.objects().front()->layers().front()->print_z;
+    std::array<ExPolygons, 4> original, original_paths, enclosed;
+    const ExPolygons          model_feet = print.objects().front()->layers().front()->lslices;
+    REQUIRE(print.objects().front()->slicing_parameters().raft_layers() == original.size());
+    require_raft_inside_bed(print);
+    for (size_t i = 0; i < original.size(); ++i) {
+        original[i]       = print.objects().front()->support_layers()[i]->raft_outline;
+        original_paths[i] = geometry_layer_material(print, i);
+    }
+
+    for (const std::string type : {"cura", "rectangle", "model"}) {
+        CAPTURE(type);
+        config.set_deserialize_strict("raft_outline_type", type);
+        process_raft_bed_test(print, model, config);
+        const auto& printed = *print.objects().front();
+        REQUIRE(printed.layers().front()->print_z == Approx(model_z));
+        REQUIRE(printed.slicing_parameters().raft_layers() == original.size());
+        require_raft_inside_bed(print);
+        for (size_t i = 0; i < original.size(); ++i) {
+            CAPTURE(i);
+            REQUIRE(printed.support_layers()[i]->print_z == Approx(printed.slicing_parameters().raft_layer_print_z(i)));
+            const ExPolygons& outline = printed.support_layers()[i]->raft_outline;
+            const ExPolygons  paths   = geometry_layer_material(print, i);
+            if (type == "model") {
+                require_same_geometry_material(outline, original[i]);
+                require_same_geometry_material(paths, original_paths[i]);
+                continue;
+            }
+            REQUIRE(outline.size() == 1);
+            REQUIRE(outline.front().holes.empty());
+            REQUIRE(diff_ex(model_feet, outline).empty());
+            REQUIRE_FALSE(diff_ex(paths, offset_ex(original_paths[i], scale_(1.))).empty());
+            if (type == "cura") {
+                REQUIRE(diff_ex(original[i], outline).empty());
+                REQUIRE(polygon_is_convex(outline.front().contour));
+                REQUIRE(outline.front().contour.size() > 4);
+                enclosed[i] = outline;
+            } else {
+                REQUIRE(outline.front().contour.size() == 8);
+                REQUIRE(get_extents(outline).polygon() == get_extents(original[i]).polygon());
+                REQUIRE_FALSE(diff_ex(outline, enclosed[i]).empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("Raft geometry parameters round trip and do not change legacy defaults", "[SupportMaterial][Raft][Geometry][Outline]")
 {
     const DynamicPrintConfig defaults = DynamicPrintConfig::full_print_config();
+    REQUIRE(defaults.opt_enum<RaftOutlineType>("raft_outline_type") == RaftOutlineType::Model);
     REQUIRE_FALSE(defaults.opt_bool("raft_segmented"));
     REQUIRE(defaults.opt_float("raft_smoothing") == 0.);
     REQUIRE(defaults.opt_enum<RaftMode>("raft_mode") == RaftMode::Legacy);
     DynamicPrintConfig source = defaults;
+    source.set_deserialize_strict("raft_outline_type", "rectangle");
     source.set("raft_segmented", true);
     source.set("raft_chunk_size", 35.);
     source.set("raft_chunk_gap", 0.6);
     source.set("raft_smoothing", 1.);
     DynamicPrintConfig loaded = defaults;
-    for (const std::string key : {"raft_segmented", "raft_chunk_size", "raft_chunk_gap", "raft_smoothing"}) {
+    for (const std::string key : {"raft_outline_type", "raft_segmented", "raft_chunk_size", "raft_chunk_gap", "raft_smoothing"}) {
         REQUIRE(print_config_def.get(key) != nullptr);
         loaded.set_deserialize_strict(key, source.opt_serialize(key));
         REQUIRE(loaded.opt_serialize(key) == source.opt_serialize(key));
@@ -5518,8 +5658,10 @@ TEST_CASE("Support generators label raft paths and preserve ordinary supports du
 {
     const auto style        = GENERATE(smsGrid, smsSnug, smsTreeOrganic, smsTreeSlim, smsTreeStrong, smsTreeHybrid);
     const bool segmentation = GENERATE(false, true);
-    CAPTURE(style, segmentation);
+    const auto outline      = GENERATE("model", "cura", "rectangle");
+    CAPTURE(style, segmentation, outline);
     DynamicPrintConfig config = raft_bed_test_config();
+    config.set_deserialize_strict("raft_outline_type", outline);
     config.set("enable_support", true);
     config.set("raft_segmented", segmentation);
     config.set("raft_chunk_size", 10.);

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:069c216c7efb6541adef7efdffed0cf27cde9f50572fb556fa6156770584d0ab",
-  "reason": "2026-11-11：核对三种调用方式的路由、显式来源号约束、颜色优先级及 JSON 盘号；联合模式复用既有参数和结果结构。"
+  "source_fingerprint": "sha256:dcc6f6addd7373568fc536bb635054d1652793c4872f4fa18d170fa170febfaa",
+  "reason": "2026-12-17 复核。实测筏层轮廓的 CLI 直接传参、工艺 JSON 和 3MF 覆盖，补充命令行示例。"
 }
 -->
 
@@ -102,6 +102,8 @@ mkdir -p out
 旧 MTL 自动颜色现在来自共享加载器的明确 Kd，缺 Kd 才回退 Ka。黑色恢复可能使原来被合并的颜色增加一个真实材质槽及相应冲刷矩阵；不改显式材质绑定。原 EP7 黑色32面恢复、显式路径指令不变，详见同一验证记录。
 
 ## 配置与约束
+
+筏层轮廓可由 `--load-settings` 加载工艺 JSON 中的 `raft_mode` 和 `raft_outline_type`，也可直接传入 `--raft-mode cura_v1 --raft-outline-type rectangle`。同一全局参数的优先级为命令行、工艺 JSON、3MF 工程。轮廓可选 `model`（默认 Orca 风格）、`cura`（Cura 风格）、`rectangle`（倒角矩形）。传统筏层不使用该设置。分块独立控制，例如 `--raft-segmented 1 --raft-chunk-size 40 --raft-chunk-gap 0.8`。见[验证记录](../validation/2026-12-17-cura-raft-outline.md)。
 
 App 专用 `--model-inspection-mode basic|full` 仅随 `--check-model` 使用，可组合 `--repair-model cgal`；默认full不变。basic先统计开放边、非流形边、重复面、严格退化面、局部方向冲突，任意阳性允许一次高级；取消仅非流形边直接跳过。五项全阴性再做顶点/自交存在性查询，首次阳性用 `count=1/count_is_lower_bound=true/complete=false` 表示至少一处，不枚举完整数量；未执行项仍为null，不误报0。全部必要项阴性才通过。App高级与GUI/full共用既有单次整volume核心，内部准入与修后状态也共用上述basic规则；成功volume保留，失败volume原样保留，不另加外层分组/拆ModelVolume或CGAL中间候选。闭合但仍有缺陷明确标partial，不自动布尔合并或Mesh重建。
 

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "adhesion",
-  "source_fingerprint": "sha256:411e70e5b41043e5c608cbdf0ee628dc258b79ca2e0a4ab8e07bf86aa2382e3e",
-  "reason": "2026-11-13：混合盘沿用无筏件的 Brim、支撑间距；带 Brim、固定件、无 Brim 对照覆盖共享核心和实际切片。"
+  "source_fingerprint": "sha256:8ed95415f039cd113e46a473ad9df65846485333a64c989dd8a30b6fa2148bae",
+  "reason": "2026-12-17 复核。本次变动为筏层形状和覆盖测试，未改变 Brim、Skirt 及其平台裁剪逻辑，原正文适用。"
 }
 -->
 

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:d789a8f595f5c3f95a4cdc2560a6b2aa58131ed24ffe2d1ea08de84080cbc230",
-  "reason": "2026-11-14：混合间距回退用例断言所有模型的完整排布结果，独立兼容盘同样保持原位。"
+  "source_fingerprint": "sha256:01d32447b49b94f053a4d3ca55d8f72e4e10529ef42234f970165e16c1ef7d83",
+  "reason": "2026-12-17 复核。记录筏层轮廓用例和 Windows 测试夹具修正。"
 }
 -->
 
@@ -242,6 +242,8 @@ Alpha Wrap 预封口/粗化及对应 `[BoundaryClosure]` 测试已删除。高�
 `[MTLColor]` 扩展现有 OBJ 临时夹具：黑色/顺序、暗灰、Ka-only、Kd-only、缺省和范围约束，同时检验每材质标记、UV、透明度及 GUI 导入回调。多 OBJ 脚本另用白色 Ka、黑白红黄 Kd，覆盖单文件和两种多文件顺序，逐面核对颜色；合计15例。回调自动化不是 GUI 手工验收，构建、原任务对照与 GUI 清单见同一 EP7 记录。
 
 ## 配置与约束
+
+fff_print_tests 的 `[SupportMaterial][Raft][Outline]` 验证包络、各阶段重切和配置往返。扩充圆床、禁区和支撑组合，Windows 导出用例在清理前关闭临时文件，Klipper 用例明确设定非 BBL。
 
 平行边批次沿用40个CLI场景，新增已知U/C槽与窄颈宽度断言；不允许指定真值用例以unknown跳过。原生覆盖旋转/大平移、嵌套岛阻挡、孔/槽分开、非适用/非法及100齿复杂边界；G-code覆盖真实G1/G2、G92/相对坐标、抬Z回抽、负接缝坐标、按材料上限和角色长度加权。Python检查统计合同及反例，Web补缺层完整性与FAILED隐藏旧产物。当前运行数量与二进制身份见实施记录，历史通过数量不累加。
 

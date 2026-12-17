@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:267fd54cc5a11f1b77a623884e93875c7a9484daf2c9123dfb2ab67caa5f1b62",
-  "reason": "2026-11-11：共享 PrintConfig 差异限于 CLI 分组说明，SLA 支撑和切片配置无变更。"
+  "source_fingerprint": "sha256:039365982e073bcb2058652f5023c6ab939aa3e7c0ffa37f6707faf568f25658",
+  "reason": "2026-12-17 复核。PrintConfig 仅在 FFF 配置注册筏层轮廓类型，SLA 底座和支撑参数未改动，原正文适用。"
 }
 -->
 

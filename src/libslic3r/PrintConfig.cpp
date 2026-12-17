@@ -236,6 +236,11 @@ static t_config_enum_values s_keys_map_RaftMode {
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(RaftMode)
 
+static t_config_enum_values s_keys_map_RaftOutlineType{{"model", int(RaftOutlineType::Model)},
+                                                       {"cura", int(RaftOutlineType::Cura)},
+                                                       {"rectangle", int(RaftOutlineType::Rectangle)}};
+CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(RaftOutlineType)
+
 static t_config_enum_values s_keys_map_SupportMaterialPattern {
     { "rectilinear",        smpRectilinear },
     { "rectilinear-grid",   smpRectilinearGrid },
@@ -4277,6 +4282,18 @@ void PrintConfigDef::init_fff_params()
                         L("Shift model layers above the first model layer down by this amount to compensate for material lost across the "
                           "raft air gap."),
                         "mm", 0.0, 10.0, 0.10, comAdvanced);
+
+    def                = this->add("raft_outline_type", coEnum);
+    def->label         = L("Raft outline type");
+    def->category      = L("Raft");
+    def->tooltip       = L("Orca-style follows the model footprint. Cura-style encloses the footprint with straight edges. "
+                     "Chamfered Rectangle aligns with the print bed and cuts each corner at 45 degrees where space permits. "
+                     "Both enclosing shapes fill holes and gaps between parts of the same object.");
+    def->enum_keys_map = &ConfigOptionEnum<RaftOutlineType>::get_enum_values();
+    def->enum_values   = {"model", "cura", "rectangle"};
+    def->enum_labels   = {L("Orca-style"), L("Cura-style"), L("Chamfered Rectangle")};
+    def->mode          = comAdvanced;
+    def->set_default_value(new ConfigOptionEnum<RaftOutlineType>(RaftOutlineType::Model));
 
     def           = this->add("raft_segmented", coBool);
     def->label    = L("Segment raft");
