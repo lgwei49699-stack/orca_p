@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:d789a8f595f5c3f95a4cdc2560a6b2aa58131ed24ffe2d1ea08de84080cbc230",
-  "reason": "2026-11-14：混合间距回退用例断言所有模型的完整排布结果，独立兼容盘同样保持原位。"
+  "source_fingerprint": "sha256:1981ef1bd26df41040ea5d76c64bd88fc70f7bd407bc3e1a0c57e80a83540cbb",
+  "reason": "2026-12-17 复核 test_cli_model_check.py 中整批完成、独立产物、旧单件格式与显式单件报告用例。"
 }
 -->
 

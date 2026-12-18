@@ -7854,8 +7854,7 @@ CLIActionsConfigDef::CLIActionsConfigDef()
 
     def          = this->add("check_model", coBool);
     def->label   = L("Check model");
-    def->tooltip = L("Import one STL or OBJ using Orca's native import preparation, then inspect it without slicing. STL import includes "
-                     "automatic repair.");
+    def->tooltip = L("Inspect STL or OBJ files individually in input order without slicing. STL import includes automatic repair.");
     def->cli     = "check-model";
     def->set_default_value(new ConfigOptionBool(false));
 
@@ -8557,6 +8556,12 @@ CLIMiscConfigDef::CLIMiscConfigDef()
     def->tooltip = L("With --check-model, basic uses the native open-edge repair check; full keeps all diagnostics.");
     def->cli     = "model-inspection-mode";
     def->set_default_value(new ConfigOptionString("full"));
+
+    def          = this->add("model_batch_report", coBool);
+    def->label   = L("Model batch report");
+    def->tooltip = L("With --check-model, write progress after each input and use the batch report format even for one file.");
+    def->cli     = "model-batch-report";
+    def->set_default_value(new ConfigOptionBool(false));
 
     def          = this->add("model_stage_report", coBool);
     def->label   = L("Export model stage report");

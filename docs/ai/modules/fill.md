@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "fill",
-  "source_fingerprint": "sha256:a4f94eae5dfa655a91fc8a11a7af7c16881f53bd838a42696704df1f600564d6",
-  "reason": "2026-11-13：共享切片测试补充筏层混摆用例；核对填充模块只关联测试文件，未调整填充参数及挤出生成。"
+  "source_fingerprint": "sha256:7bbe4aa4b8b1791aa6e5f480753eacd80d5c6d983e7ed48f55fc1f4cfba486ba",
+  "reason": "2026-12-17 核对 PrintConfig.cpp 的 CLI 配置改动，稀疏填充、顶底面和窄区的定义与默认值未变。"
 }
 -->
 

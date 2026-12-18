@@ -3,10 +3,27 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:069c216c7efb6541adef7efdffed0cf27cde9f50572fb556fa6156770584d0ab",
-  "reason": "2026-11-11：核对三种调用方式的路由、显式来源号约束、颜色优先级及 JSON 盘号；联合模式复用既有参数和结果结构。"
+  "source_fingerprint": "sha256:c5cc57bff8faecf328f90fa4c8dad6f0fadf87b600f923a79a76f8fd7a0aa2d1",
+  "reason": "2026-12-17 复核 --check-model 按顺序处理整批输入的流程。--model-batch-report 控制单件格式和逐件进度，命令不按内存提前退出。"
 }
 -->
+
+## 多文件模型检查与修复
+
+`--check-model` 可以传多个 STL 或 OBJ，按位置参数顺序独立处理，不合并网格。保留普通单文件 v4 返回格式。以下命令用于与 PDS 相同的 basic 检查和按需高级修复。
+
+```sh
+orca-slicer --check-model --model-inspection-mode basic --repair-model cgal \
+  --model-batch-report --outputdir out a.stl b.stl
+```
+
+传多个文件或启用 `--model-batch-report` 时，读取 `result.json` 的 `batch_size`、`batch_status`、`next_index`、`failed_count` 和 `model_checks`。单文件启用该开关也使用批量结构。每项的 `model_index` 是本次进程中从 0 开始的位置。成功交付批量报告时进程退出码为 0，逐件核对 `return_code` 和 `repair_status`。
+
+- `completed` 表示各项执行完成。若有单件执行失败，返回 `completed_with_errors`，错误记录没有可用产物。
+- 启用 `--model-batch-report` 后，每处理完一件就原子更新进度。中途的 `processing` 记录已完成的前缀，供异常恢复使用。正常退出时报告覆盖全部输入。
+- 批量模式拒绝切片变换、`--model-stage-report` 和 `--model-reference`。阶段报告仍要求单个输入。
+
+[本次验证](../validation/2026-12-17-multi-model-repair.md)
 
 ## 按来源组分盘
 
@@ -180,7 +197,7 @@ Alpha Wrap、预封口/粗化及专用 worker 已删除，基础/高级修复使
 
 ## 分支现状
 
-master 包含独立 `--check-model` 工作流、受约束的高级修复与对象分盘接入；检测只允许单个未变换 STL/OBJ，不能与任意切片变换混用。
+本分支支持独立 `--check-model` 工作流、受约束的高级修复与对象分盘。可检测一个或多个未变换 STL/OBJ，禁止混入切片变换。
 
 ## 关联模块
 

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:ca7becd363ccded62b3d56acb4f2cc747775fc30ec9e3103a0a7588bfe6ac907",
-  "reason": "2026-11-11：核对两个现有 CLI 参数的新英文提示及其简体中文译文，msgfmt 检查通过。"
+  "source_fingerprint": "sha256:273447862eaf99e0771749e59096c6665a8b4bff4a26aaf5c05642e7d886bf04",
+  "reason": "2026-12-17 更新多文件检查及批量进度报告的简中名称和帮助内容，msgfmt 格式检查通过。"
 }
 -->
 

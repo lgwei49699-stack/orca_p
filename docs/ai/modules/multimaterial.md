@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:37f10f8c37c32ad3527f27301b8380acdf51063a068f8a26a00ff4be771e909c",
-  "reason": "2026-11-11：核对局部 OBJ 面色、全局色表、显式对应槽及新模式逐盘擦料塔；已用真实工程和切片检查。"
+  "source_fingerprint": "sha256:d13ec2a912005492b0a264294bb70882720368cf597357dc4c934b48a67dd842",
+  "reason": "2026-12-17 批次按文件独立导入，沿用每件的 OBJ 材质读取策略。未修改耗材槽、颜色映射和擦料塔。"
 }
 -->
 

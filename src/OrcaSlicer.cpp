@@ -656,6 +656,62 @@ static bool write_cli_result_atomically(const boost::filesystem::path& result_pa
     return true;
 }
 
+// Each call owns one import, repair transaction and export. Never retain a
+// Model or a detailed diagnostic tree in the batch, even for duplicate paths.
+static json check_batch_input(const ModelCheckWorkflowOptions& options, size_t index)
+{
+    ModelCheckWorkflowReport report;
+    try {
+        run_model_check_workflow(options, report);
+        return model_check_batch_item(report, index);
+    } catch (const std::bad_alloc&) {
+        throw;
+    } catch (const std::exception& error) {
+        return {{"model_index", index},         {"return_code", report.repair_attempted ? CLI_MODEL_REPAIR_ERROR : CLI_MODEL_CHECK_ERROR},
+                {"error_string", error.what()}, {"failure_kind", report.failure_kind},
+                {"repair_committed", false},    {"output_file", nullptr}};
+    }
+}
+
+static int run_model_check_batch(ModelCheckWorkflowOptions options, const std::vector<std::string>& inputs, bool checkpoint)
+{
+    namespace fs          = boost::filesystem;
+    const fs::path output = fs::absolute(options.output_directory.empty() ? "." : options.output_directory);
+    fs::create_directories(output);
+    json   result   = {{"return_code", CLI_SUCCESS}, {"error_string", ""}, {"batch_size", inputs.size()}, {"model_checks", json::array()}};
+    size_t failures = 0;
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        options.input_file       = fs::absolute(inputs[i]).string();
+        options.output_directory = (output / ("model-" + std::to_string(i))).string();
+        json item;
+        try {
+            item = check_batch_input(options, i);
+        } catch (const std::bad_alloc&) {
+            // Do not overwrite the last completed prefix with a single-input
+            // error report. The caller can isolate this input and continue.
+            return CLI_OUT_OF_MEMORY;
+        }
+        if (item.at("return_code") != CLI_SUCCESS)
+            ++failures;
+        result["model_checks"].push_back(std::move(item));
+
+        // Checkpoints are for crash recovery only. All inputs share this process.
+        const bool done = i + 1 == inputs.size();
+        if (!done && !checkpoint)
+            continue;
+        result["next_index"]   = i + 1;
+        result["failed_count"] = failures;
+        if (done)
+            result["batch_status"] = failures ? "completed_with_errors" : "completed";
+        else
+            result["batch_status"] = "processing";
+        if (!write_cli_result_atomically(output / "result.json", result.dump(2) + "\n"))
+            return CLI_RESULT_WRITE_ERROR;
+    }
+    // Successful delivery of a batch is independent of individual model errors.
+    return CLI_SUCCESS;
+}
+
 bool record_exit_reson(std::string                        outputdir,
                        int                                code,
                        int                                plate_id,
@@ -1766,6 +1822,7 @@ int CLI::run(int argc, char **argv)
     const bool stage_options_requested   = std::any_of(m_requested_options.begin(), m_requested_options.end(), [](const auto& key) {
         return key == "model_stage_report" || key == "model_reference";
     });
+    const bool batch_report              = m_config.opt_bool("model_batch_report");
     if (std::find(m_actions.begin(), m_actions.end(), "check_model") != m_actions.end()) {
         ModelCheckWorkflowReport check_report;
         int                      code = CLI_SUCCESS;
@@ -1789,12 +1846,16 @@ int CLI::run(int argc, char **argv)
                                                         "reconstruction_timeout",
                                                         "model_stage_report",
                                                         "model_reference",
+                                                        "model_batch_report",
                                                         "model_inspection_mode"};
             for (const auto& key : m_requested_options)
                 if (allowed_options.count(key) == 0)
                     throw std::invalid_argument("--check-model does not accept this slicing/transform option: " + key);
-            if (m_input_files.size() != 1 || !m_transforms.empty())
-                throw std::invalid_argument("--check-model requires exactly one untransformed STL or OBJ input.");
+            if (m_input_files.empty() || !m_transforms.empty())
+                throw std::invalid_argument("--check-model requires untransformed STL or OBJ inputs.");
+            const bool batch = batch_report || m_input_files.size() > 1;
+            if (batch && stage_options_requested)
+                throw std::invalid_argument("Stage reports and reference files require a single model outside batch mode.");
             if (std::any_of(m_model_cli_specs.begin(), m_model_cli_specs.end(), [](const ModelCliSpec& spec) {
                     return spec.filament_group || spec.arrange_group || spec.color || spec.position || spec.scale || spec.rotation ||
                            spec.support || spec.process;
@@ -1826,6 +1887,11 @@ int CLI::run(int argc, char **argv)
             if (timeout_seconds < 1 || timeout_seconds > 300)
                 throw std::invalid_argument(L("Invalid reconstruction parameters or unsupported resource limits."));
             options.reconstruction_admission.timeout_ms = unsigned(timeout_seconds) * 1000;
+            if (batch) {
+                if (options.inspection_mode != "full" && options.inspection_mode != "basic")
+                    throw std::invalid_argument("Model inspection mode must be basic or full.");
+                return run_model_check_batch(options, m_input_files, batch_report);
+            }
             run_model_check_workflow(options, check_report);
         } catch (const std::invalid_argument& error) {
             code    = CLI_INVALID_PARAMS;
@@ -1879,8 +1945,10 @@ int CLI::run(int argc, char **argv)
         return code;
     }
     sliced_info.cgal_repair_requested     = cgal_repair_requested;
-    if (std::find(m_requested_options.begin(), m_requested_options.end(), "model_inspection_mode") != m_requested_options.end()) {
-        const std::string message = "--model-inspection-mode requires --check-model.";
+    if (batch_report ||
+        std::find(m_requested_options.begin(), m_requested_options.end(), "model_inspection_mode") != m_requested_options.end()) {
+        const std::string message = batch_report ? "--model-batch-report requires --check-model." :
+                                                   "--model-inspection-mode requires --check-model.";
         boost::nowide::cerr << message << std::endl;
         record_exit_reson(outfile_dir, CLI_INVALID_PARAMS, 0, message, sliced_info);
         return CLI_INVALID_PARAMS;

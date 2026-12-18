@@ -249,6 +249,57 @@ def write_cap_fixture(path, colored=False):
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def check_batches(binary, fixtures, evidence, timeout, results):
+    def call(label, inputs, flags=(), success=True):
+        output = evidence / label
+        output.mkdir()
+        command = [str(binary), "--check-model", "--outputdir", str(output),
+                   "--datadir", str(output / "data"), *flags, *(str(fixtures / name) for name in inputs)]
+        (output / "command.json").write_text(json.dumps(command, indent=2), encoding="utf-8")
+        with (output / "process.log").open("w", encoding="utf-8") as log:
+            process = subprocess.run(command, cwd=output, stdout=log, stderr=subprocess.STDOUT, timeout=timeout, check=False)
+        root = json.loads((output / "result.json").read_text(encoding="utf-8"))
+        assert (process.returncode == 0) == (root["return_code"] == 0) == success, (label, root)
+        results.append({"case": label, "exit_code": process.returncode})
+        return root
+
+    good, hole, invalid = "00-healthy-cube.stl", "01-missing-top.stl", "12-invalid-index.obj"
+    basic = ["--model-inspection-mode", "basic", "--repair-model", "cgal"]
+    single = call("single-basic-repair", [hole], basic)
+    assert set(single) == {"return_code", "error_string", "model_checks"}
+    reference, = single["model_checks"]
+    assert "model_index" not in reference and "before" not in reference and reference["repair_committed"]
+
+    mixed = call("batch-mixed", [good, hole, invalid, hole], basic)
+    items = mixed["model_checks"]
+    assert mixed["batch_size"] == mixed["next_index"] == len(items) == 4
+    assert mixed["batch_status"] == "completed_with_errors" and mixed["failed_count"] == 1
+    assert [item["model_index"] for item in items] == list(range(4))
+    assert items[0]["repair_status"] == "not_needed" and items[0]["output_file"] is None
+    assert items[2]["return_code"] != 0 and items[2]["error_string"] and not items[2]["repair_committed"]
+    assert items[1]["output_file"] != items[3]["output_file"]
+    for i in (1, 3):
+        item = items[i]
+        assert item["return_code"] == 0 and item["before"]["mesh_status"] == "needs_repair"
+        assert item["mesh_status"] == "passed" and item["repair_status"] == "repaired"
+        path = Path(item["output_file"])
+        assert path.parent.parent == evidence / "batch-mixed" / f"model-{i}"
+        assert path.read_bytes() == Path(reference["output_file"]).read_bytes()
+
+    batch = [*basic, "--model-batch-report"]
+    complete = call("batch-complete", [good, hole, good, hole], batch)
+    assert complete["batch_status"] == "completed" and complete["next_index"] == len(complete["model_checks"]) == 4
+    assert [item["repair_committed"] for item in complete["model_checks"]] == [False, True, False, True]
+    last = call("batch-one", [hole], batch)
+    assert last["batch_status"] == "completed" and last["model_checks"][0]["repair_committed"]
+    inspect = call("batch-full-check", [good, "01-missing-top.obj"])
+    assert [item["mesh_status"] for item in inspect["model_checks"]] == ["passed", "needs_repair"]
+    assert all(not item["repair_committed"] for item in inspect["model_checks"])
+    call("batch-reject-stage", [good, hole], ["--model-stage-report"], False)
+    call("batch-reject-single-stage", [hole], ["--model-batch-report", "--model-stage-report"], False)
+    call("batch-reject-slice", [good, hole], ["--slice", "0"], False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -287,6 +338,7 @@ def main():
         return check, result
 
     try:
+        check_batches(binary, fixtures, evidence, args.timeout, results)
         for extension in ("stl", "obj"):
             for stem, status in (("00-healthy-cube", "passed"), ("01-missing-top", "needs_repair"),
                                  ("04-duplicate-face", "needs_repair"), ("05-degenerate-face", "needs_repair"),

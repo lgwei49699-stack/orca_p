@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-parameters",
-  "source_fingerprint": "sha256:a438662f7724f6f5717384f4179627b814d725b531abd77d16667ea95943f069",
-  "reason": "2026-11-11：PrintConfig 改动位于 CLI 分组参数的帮助文字，GUI 参数注册、默认值及显示逻辑沿用原实现。"
+  "source_fingerprint": "sha256:f8437b77533c0bcb27b184047841db4c9447497619ec28c60ad8ada1f4c6e34f",
+  "reason": "2026-12-17 PrintConfig.cpp 中的批量进度报告开关属于 CLIMiscConfigDef。参数面板和对象覆盖均不注册该开关。"
 }
 -->
 

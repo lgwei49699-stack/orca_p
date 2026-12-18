@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "raft",
-  "source_fingerprint": "sha256:725ddc4b9eb4ab07633899d58c42bc79442df264009687f7a68365657fe380b6",
-  "reason": "2026-11-13：同一盘同时验证五层共享筏层和零筏层件的实体首层；候选评分在排盘时估算，实际合并仍按各物理层执行。"
+  "source_fingerprint": "sha256:322ac04cc86cfc602c96b0e131ca3953fafc6afe5e8945f4b879a3c9a8f2386f",
+  "reason": "2026-12-17 核对 CLI 提前返回分支，检测不请求支撑或筏层规划，筏层厚度、分块与共享规则未变。"
 }
 -->
 

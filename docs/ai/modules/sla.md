@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:267fd54cc5a11f1b77a623884e93875c7a9484daf2c9123dfb2ab67caa5f1b62",
-  "reason": "2026-11-11：共享 PrintConfig 差异限于 CLI 分组说明，SLA 支撑和切片配置无变更。"
+  "source_fingerprint": "sha256:dada3025af9d4e48aad591bfff8d0f59e8e56dc45940c5635a330f0d4c384748",
+  "reason": "2026-12-17 模型检查发生在打印技术选择之前，SLA 切片、支撑与树脂预设未读写批量报告开关。"
 }
 -->
 

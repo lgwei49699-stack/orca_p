@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:4ca6db02b39a4ae19f20b88d06c862f234f50f47116162a233e3e895863f4c4b",
-  "reason": "2026-11-11：共享 PrintConfig 的两项 CLI 提示发生变化；切片层规划沿用既有实现，联合模式使用已确认的真实多盘布局。"
+  "source_fingerprint": "sha256:667ff088923e6480677aab082c1c6e2cfee2e319f8bbf8c1a337457a1c98f2d7",
+  "reason": "2026-12-17 模型批量检查提前返回，PrintConfig.cpp 的变动没有调整 FFF 层高和层规划参数。固定姿态切片回归通过。"
 }
 -->
 

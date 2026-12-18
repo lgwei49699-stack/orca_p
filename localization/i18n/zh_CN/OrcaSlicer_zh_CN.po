@@ -18534,8 +18534,16 @@ msgid "With --repair-model cgal or --check-model, import OBJ geometry without re
 msgstr "配合 --repair-model cgal 或 --check-model 使用，仅导入 OBJ 几何，不读取 MTL 库、颜色或 UV。不能与材质绑定、颜色分组或多色 OBJ 导出参数组合使用。"
 
 #: src/libslic3r/PrintConfig.cpp
-msgid "Import one STL or OBJ using Orca's native import preparation, then inspect it without slicing. STL import includes automatic repair."
-msgstr "按 Orca 原生导入流程准备单个 STL 或 OBJ，再进行检测，不切片。STL 导入包含自动修复。"
+msgid "Inspect STL or OBJ files individually in input order without slicing. STL import includes automatic repair."
+msgstr "按输入顺序逐个检测 STL 或 OBJ 文件，无需切片。STL 导入包含自动修复。"
+
+#: src/libslic3r/PrintConfig.cpp
+msgid "Model batch report"
+msgstr "模型批量处理报告"
+
+#: src/libslic3r/PrintConfig.cpp
+msgid "With --check-model, write progress after each input and use the batch report format even for one file."
+msgstr "配合 --check-model 使用，每处理完一个文件就写入进度，单个文件也使用批量报告格式。"
 
 #: src/slic3r/GUI/GUI_ObjectList.cpp
 #, c-format, boost-format

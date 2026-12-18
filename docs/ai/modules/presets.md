@@ -3,10 +3,12 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:f28a0eb980e63a9bf81fa72bc2d8569a311c09eee61d9bf3a250ddc94b3cefd6",
-  "reason": "2026-11-11：核对 PrintConfig 的两个 CLI 提示，配置项名称、类型、预设和默认值相同。"
+  "source_fingerprint": "sha256:46d15340bb4b9d4b4ee554682baa3d42fe0770a0650dd559e42e69abf0bd40cf",
+  "reason": "2026-12-17 核对 CLIMiscConfigDef 中的 model_batch_report 和 CLIActionsConfigDef 帮助文字。批量报告开关不参与预设继承或保存。"
 }
 -->
+
+`--model-batch-report` 仅供 CLI 检测和修复使用，默认关闭。启用后，单个文件也返回批量结构，并在处理每件后记录进度。该开关不影响重建预算或打印预设。
 
 2026-11-06：CLIMiscConfigDef 新增四项修复证据准入配置：reconstruction_voxel_mm=0.30、reconstruction_max_grid_cells=200000000、reconstruction_memory_mb=2048、reconstruction_timeout=60。memory_mb 是启动前内存估算门槛，不再用于运行中监测。这些参数不是打印预设，不进入 GUI 参数面板、机型/耗材/工艺覆盖或工程持久化；普通 FFF/SLA 参数和分盘配置不变。只有检查+高级修复+证据组合使用；独立重建保留原解析。见[准入交付](../validation/2026-11-06-reconstruction-admission-handoff.md)。
 

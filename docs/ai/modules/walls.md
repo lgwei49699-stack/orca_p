@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:496d33528698c05322bdc358fdc814665c29f12cda0a53fada159a4a95678664",
-  "reason": "2026-11-11：PrintConfig 差异只涉及 CLI 分组帮助，墙参数、路径生成及默认值相同。"
+  "source_fingerprint": "sha256:f03ae9be8e367fe841c590c3b7ab0c725e37770b445460cffb95e487f9d003b0",
+  "reason": "2026-12-17 新选项只在 CLI 模型检测入口读取。墙数、线宽和 Arachne 路径配置保持不变。"
 }
 -->
 

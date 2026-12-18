@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gcode-export",
-  "source_fingerprint": "sha256:1877756b2ee4d0ffe0a0eb3d79582399314dbe0454c124f7062bb06bc81ec8c5",
-  "reason": "2026-11-11：共享配置变更为 CLI 提示文本；联合模式向已有导出流程提供实际盘和材料映射，检查包内 G-code。"
+  "source_fingerprint": "sha256:3d11b579eb014710bbc882839ec81847f81474dc9fbd2468c1ae54c237fb6a98",
+  "reason": "2026-12-17 批量结果独立写入模型报告，不创建 G-code。检查路径和普通切片的输出文件相互独立。"
 }
 -->
 

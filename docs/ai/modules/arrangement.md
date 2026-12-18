@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "arrangement",
-  "source_fingerprint": "sha256:34cdf059153ec72b2a730196a920c31be006530e0c7de2bfb36e9b6bea4b1dd3",
-  "reason": "2026-11-14：撤除盘归属确定后的逐盘试摆；按最终采用的布局输出日志，紧凑布局注明目标间距。"
+  "source_fingerprint": "sha256:1649700ff1fadb45794e44d01c50e3c7aade65c721ca4146c6f55d9ce2c1fbcb",
+  "reason": "2026-12-17 多文件检测在加载排盘参数前直接返回，拒绝变换和分组选项。来源分组、盘号和间距保持原行为。"
 }
 -->
 

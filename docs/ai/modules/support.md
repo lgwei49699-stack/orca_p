@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:ba840d266b529a5fa9f9094e530845b39c2977e23ce0114eda3d13276c9e4949",
-  "reason": "2026-11-13：混合排布保留实际树支撑的间距，九件工程核对树支撑及其到相邻方块的挤出路径。"
+  "source_fingerprint": "sha256:fbd9a4f0186f113b37f09ada1992188e704dac214ac3e0b98ed7d01a32705bc3",
+  "reason": "2026-12-17 批量报告仅用于独立检查，普通与树状支撑的参数、生成逻辑和默认值未变。"
 }
 -->
 
