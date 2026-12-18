@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "resource-profiles",
-  "source_fingerprint": "sha256:c9d8e0cbdfd0a8ab0453d86f5e8a20659915262b5e63c7c28e725b173079540c",
-  "reason": "2026-11-06 整理历史文档：核对当前源码已包含工程有效工艺优先、嵌入工艺补缺逻辑；10 月撤回副本仅为历史，未撤回当前实现。本次无 C++、配置或 GUI 行为变更；历史验证不代表本轮重跑。"
+  "source_fingerprint": "sha256:b2641eb4c7447335d67024cc4c5886c281ef8fd0c805b71cecc4c99cdaaf047a",
+  "reason": "2026-12-17 复核。新增的 EPONE 测试使用隔离的用户预设，不改系统资源或机型定义，原正文适用。"
 }
 -->
 

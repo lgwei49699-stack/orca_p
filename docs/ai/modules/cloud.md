@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cloud",
-  "source_fingerprint": "sha256:d13d48660f7bd117970c89a0141c672abb04151a8704ab8cebd3e631eafdc74c",
-  "reason": "2026-12-17 复核。Tab.cpp 新行仅注册筏层工艺选项，沿用工艺预设的现有序列化，未改变云端传输、隔离和同步策略，原正文适用。"
+  "source_fingerprint": "sha256:b25dbfabcc043b99d258236dac14de4be3ad23ba5ffcdd8f329c7ef938ff9269",
+  "reason": "2026-12-17 复核。核对新建、替换、另存工艺和云端保存成功后的配置基准，补充缺失目标的回退规则。"
 }
 -->
 
@@ -54,6 +54,8 @@ Advancer3 请求使用 MAC 作为 `deviceId`，发送 `levelingBeforePrint`、`m
 认证失败可能触发重试或重新登录，普通请求失败不能无限重登。取消／关闭对话框后的完成回调应先检查存活状态，日志不能带敏感凭据。
 
 ## 修改与验证
+
+导入完成后界面保持原选中工艺。新建、替换和另存为将实际保存的工艺名传给 `gfd_record_imported_cloud_config`，由 `GFD::cloud_config_baseline` 精确读取该名称对应的已保存配置，避免将原工艺的编辑值记到新工艺。云端保存成功时记录编辑配置。打印机和耗材沿用当时的编辑配置。比较快照仅保留在当前会话，目标缺失或重启后没有快照时使用本地选中预设。机型、耗材和工艺的匹配条件及云端传输格式不变。见[保存按钮验证](../validation/2026-10-24-epone-cloud-preset-roundtrip.md)。
 
 当前源码已包含云工艺完整有效值恢复：`Plater` 调用 `GFD::cloud_process_config`，逐工艺键优先采用工程快照，缺项才回退嵌入工艺。10 月撤去重复未提交副本是历史步骤，之后已随合并接入，不能据此说当前分支仍缺修复。[云工艺往返记录](../validation/2026-10-24-epone-cloud-preset-roundtrip.md)保留当时构建与验证边界；本轮仅核对源码并归档文档，未重跑 GUI 云导入。
 

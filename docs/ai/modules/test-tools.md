@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:01d32447b49b94f053a4d3ca55d8f72e4e10529ef42234f970165e16c1ef7d83",
-  "reason": "2026-12-17 复核。记录筏层轮廓用例和 Windows 测试夹具修正。"
+  "source_fingerprint": "sha256:6359526fb81b6995f723c58295b094923595f233d6bc5c7735ca6ce9df0df17b",
+  "reason": "2026-12-17 复核。增加云工艺比较基准的隔离回归，沿用现有 Catch2 测试目标。"
 }
 -->
 
@@ -293,6 +293,8 @@ Thingi10K 下载工具只用 Python 3.9+ 标准库，固定官方 Hugging Face �
 固定位置脚本追加已有3MF与新增STL/OBJ混合、单盘/多盘、盘内/完全越界/部分越界及显式盘号，成功时三个对象必须均有实际挤出路径。分盘脚本追加全局旋转/缩放/三轴组合、per-model叠加、自动定向、切片及repetitions复制；用JSON重建源顶点并与3MF实际顶点逐点比对，不仅检查包围盒或退出码。不同对象已有不同volume旋转时各自验证；无法用rotation+scale表达的剪切应明确拒绝，而不导出JSON时仍可保存3MF。格式层新增 `[PlateReferences]`，范围与失败语义见[格式模块](formats.md)。
 
 ## 修改与验证
+
+`libslic3r_tests "[CloudBaseline]"` 使用隔离的 EPONE 用户目录核查工艺选中项与导入目标不同时的快照，以及修改、还原、替换、另存为、缺失目标和云端保存成功后的比较。实际按钮显示与云服务交互另见[GUI 验证步骤](../validation/2026-10-24-epone-cloud-preset-roundtrip.md)。
 
 `scripts/test_cli_source_group_arrange.py` 还覆盖颜色集合顺序、不同混色集合、不增加新颜色的同来源回盘、纯色整批跳过、未知色、显式绑定和实际多盘切片。 [颜色与来源用例](../validation/2026-11-11-cli-color-source-arrangement.md)
 

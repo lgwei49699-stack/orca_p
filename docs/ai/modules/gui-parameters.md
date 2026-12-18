@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-parameters",
-  "source_fingerprint": "sha256:865b3f9e7bbbf75334997f38415ea0d591ec746293b33dd5d5a89b1050431e67",
-  "reason": "2026-12-17 复核。核对筏层形状控件的位置、可见性和启用条件。"
+  "source_fingerprint": "sha256:5d163725adb9eb3ab2114786bf00065566e1de1c71f28b8554335083915b658a",
+  "reason": "2026-12-17 复核。云工艺保存按钮改用目标工艺快照，参数控件及当前预设的选中规则不变，原正文适用。"
 }
 -->
 

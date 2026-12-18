@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "guide",
-  "source_fingerprint": "sha256:1054231dfd4d86a0a77e409d9f1a83f4f5e098c48edba65451253ae2e38712fc",
-  "reason": "2026-11-06 整理历史文档：核对当前源码已包含工程有效工艺优先、嵌入工艺补缺逻辑；10 月撤回副本仅为历史，未撤回当前实现。本次无 C++、配置或 GUI 行为变更；历史验证不代表本轮重跑。"
+  "source_fingerprint": "sha256:4f2f6e2abe4a70661425b5c049013ce26e76a7c32e998f4fba77117aa7c532af",
+  "reason": "2026-12-17 复核。EPONE 测试新增导入后切换场景，不改向导和创建预设流程，原正文适用。"
 }
 -->
 

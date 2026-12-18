@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:b2d9b417d7434ed20837e8b677bbc33432ddc0cf0cbfd3a0c359f251e7557794",
-  "reason": "2026-12-17 复核。记录轮廓字段的取值和旧预设回退。"
+  "source_fingerprint": "sha256:482c10bfca175a8e2ada4504aa2d7bbf1bbd4de0caf73fbc28934dbe283c47ac",
+  "reason": "2026-12-17 复核。补充云工艺按实际保存名称读取配置的规则，沿用现有差异判断和机型目录。"
 }
 -->
 
@@ -58,6 +58,8 @@ Config 的反序列化与兼容替换规则决定未知／旧值如何处理；�
 PresetUpdater 在重载前经 check_and_save_current_preset_changes 处理未保存修改，用户取消后不继续重载。AppConfig::save 要求主线程并先写带 PID 的临时文件。缺父项、循环或坏 JSON 的隔离范围要回到实际加载入口；[向导](guide.md) 的单项跳过能力不能推断为所有加载路径共有。
 
 ## 修改与验证
+
+云端导入后的配置比较按真实的本地保存名调用 `find_preset(name, false, true)`，避免返回其他可见预设或选中项的编辑副本。打印机、耗材、工艺均使用 `PresetCollection::is_dirty` 的比较规则。机型目录和持久化逻辑未改动。
 
 `CLIConfig` 新增默认 false 的 `texture_repair`，仅用于显式纹理 OBJ 导出前的高级修复。它不是 FFF 工艺参数，不进入普通机型/耗材/工艺预设或 G-code；不改现有参数默认值、单位和覆盖顺序。具体约束见[CLI模块](cli.md)。
 

@@ -504,6 +504,72 @@ TEST_CASE("Cloud process restores effective EPONE values instead of inherited de
     }
 }
 
+TEST_CASE("Cloud save compares against the imported process after restoring the previous selection",
+          "[Preset][EPONE][GFDCloud][CloudBaseline]")
+{
+    ScopedPresetDirectory directory;
+    PresetBundle          bundle;
+    bundle.load_user_presets("cloud-baseline", ForwardCompatibilitySubstitutionRule::Disable);
+    auto&      prints = bundle.prints;
+    const auto save   = [&](const std::string& name, double height) {
+        Preset preset(Preset::TYPE_PRINT, name);
+        preset.config  = prints.default_preset().config;
+        preset.version = Semver("2.3.0");
+        preset.config.set_key_value("layer_height", new ConfigOptionFloat(height));
+        preset.config.set_key_value("compatible_printers", new ConfigOptionStrings({"EPONE 0.4 nozzle"}));
+        prints.save_current_preset(name, false, false, &preset, nullptr, "gfd-cloud/EPONE 0.4 nozzle");
+    };
+    save("Original A", 0.20);
+    save("Imported B", 0.16);
+    REQUIRE(prints.select_preset_by_name("Original A", true));
+
+    SECTION("new, replaced and saved-as processes use their own saved values")
+    {
+        const auto check_import = [&](const std::string& name, double height) {
+            REQUIRE(prints.select_preset_by_name("Original A", true));
+            const auto snapshot = GFD::cloud_config_baseline(bundle, name);
+            REQUIRE(snapshot);
+            CHECK(prints.get_selected_preset_name() == "Original A");
+            CHECK(snapshot->process.config.opt_float("layer_height") == Approx(height));
+            CHECK_FALSE(PresetCollection::is_dirty(&bundle.printers.get_edited_preset(), &snapshot->printer));
+            CHECK_FALSE(PresetCollection::is_dirty(&bundle.filaments.get_edited_preset(), &snapshot->filament));
+            REQUIRE(prints.select_preset_by_name(name, true));
+            auto& edited = prints.get_edited_preset();
+            CHECK_FALSE(PresetCollection::is_dirty(&edited, &snapshot->process));
+            edited.config.set_key_value("layer_height", new ConfigOptionFloat(0.20));
+            CHECK(PresetCollection::is_dirty(&edited, &snapshot->process));
+            edited.config.set_key_value("layer_height", new ConfigOptionFloat(height));
+            CHECK_FALSE(PresetCollection::is_dirty(&edited, &snapshot->process));
+        };
+        check_import("Imported B", 0.16);
+        save("Imported B", 0.24);
+        check_import("Imported B", 0.24);
+        save("Saved as C", 0.12);
+        check_import("Saved as C", 0.12);
+        check_import("Imported B", 0.24);
+    }
+    SECTION("an import uses the stored copy even for the selected process, while an upload uses edits")
+    {
+        REQUIRE(prints.select_preset_by_name("Imported B", true));
+        auto& edited = prints.get_edited_preset();
+        edited.config.set_key_value("layer_height", new ConfigOptionFloat(0.24));
+        const auto imported = GFD::cloud_config_baseline(bundle, "Imported B");
+        const auto uploaded = GFD::cloud_config_baseline(bundle, {});
+        REQUIRE(imported);
+        REQUIRE(uploaded);
+        CHECK(PresetCollection::is_dirty(&edited, &imported->process));
+        CHECK_FALSE(PresetCollection::is_dirty(&edited, &uploaded->process));
+        edited.config.set_key_value("layer_height", new ConfigOptionFloat(0.16));
+        CHECK_FALSE(PresetCollection::is_dirty(&edited, &imported->process));
+        CHECK(PresetCollection::is_dirty(&edited, &uploaded->process));
+    }
+    SECTION("an unknown target never borrows the selected process")
+    {
+        CHECK_FALSE(GFD::cloud_config_baseline(bundle, "Missing B"));
+        CHECK(prints.get_selected_preset_name() == "Original A");
+    }
+}
+
 TEST_CASE("Machine-scoped cloud process and filament files survive reload and save", "[Preset][EPONE][UserLoading][GFDCloud]")
 {
     ScopedPresetDirectory directory;
