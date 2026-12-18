@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "fill",
-  "source_fingerprint": "sha256:fbfb88a24c0794a5d5519bfa0a280e88c4819a91e85911e8f220ecd52d2baf5a",
-  "reason": "2026-12-09 核对新增键只供分盘候选选择，填充仍使用对象的有效工艺。"
+  "source_fingerprint": "sha256:157adb6735cf41b8b5b6493b511529ffffd9c1f963acb52c49ee06f37888d4b6",
+  "reason": "2026-12-18 核对 PrintConfig.cpp 的 CLI 配置改动，稀疏填充、顶底面和窄区的定义与默认值未变。"
 }
 -->
 

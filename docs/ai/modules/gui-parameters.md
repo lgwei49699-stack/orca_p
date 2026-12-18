@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-parameters",
-  "source_fingerprint": "sha256:394f92a7708c1272812dcb6867e3b9af830d39f1893c30d0e45b89e1fa12cd59",
-  "reason": "2026-12-09 FFF 逐层自动摆放面板接入共享垫层开关，读取、保存和重置使用应用偏好。"
+  "source_fingerprint": "sha256:d1e9b2dd5a8e08285d039024f858fb49a0c0522e2903d137ef50d734ca6dacdd",
+  "reason": "2026-12-18 PrintConfig.cpp 中的批量进度报告开关属于 CLIMiscConfigDef。参数面板和对象覆盖均不注册该开关。"
 }
 -->
 

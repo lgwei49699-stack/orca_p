@@ -574,11 +574,9 @@ static bool write_cli_result_atomically(const boost::filesystem::path& result_pa
         return false;
 
     boost::filesystem::path temporary;
-    boost::filesystem::path backup;
     try {
         const boost::filesystem::path directory = result_path.parent_path();
         temporary = directory / boost::filesystem::unique_path(result_path.filename().string() + ".tmp-%%%%-%%%%");
-        backup    = directory / boost::filesystem::unique_path(result_path.filename().string() + ".bak-%%%%-%%%%");
     } catch (const boost::filesystem::filesystem_error& exception) {
         BOOST_LOG_TRIVIAL(error) << "Failed creating temporary CLI result paths: " << exception.what();
         return false;
@@ -609,51 +607,65 @@ static bool write_cli_result_atomically(const boost::filesystem::path& result_pa
         return false;
     }
 
-    boost::system::error_code            status_error;
-    const boost::filesystem::file_status status = boost::filesystem::symlink_status(result_path, status_error);
-    if (status.type() == boost::filesystem::file_not_found)
-        status_error.clear();
-    if (status_error) {
-        remove_cli_result_file(temporary);
-        BOOST_LOG_TRIVIAL(error) << "Failed inspecting CLI result file " << result_path.string() << ": " << status_error.message();
-        return false;
-    }
-
-    bool backed_up = false;
-    if (status.type() != boost::filesystem::file_not_found) {
-        boost::system::error_code backup_error;
-        boost::filesystem::rename(result_path, backup, backup_error);
-        if (backup_error) {
-            remove_cli_result_file(temporary);
-            BOOST_LOG_TRIVIAL(error) << "Failed backing up CLI result file " << result_path.string() << ": " << backup_error.message();
-            return false;
-        }
-        backed_up = true;
-    }
-
+    // Install in one same-directory rename. Moving the old file aside first
+    // leaves no checkpoint if the process is stopped between the two renames.
     boost::system::error_code install_error;
     boost::filesystem::rename(temporary, result_path, install_error);
     if (install_error) {
         remove_cli_result_file(temporary);
-        if (backed_up) {
-            boost::system::error_code restore_error;
-            boost::filesystem::rename(backup, result_path, restore_error);
-            if (restore_error)
-                BOOST_LOG_TRIVIAL(error) << "Failed restoring CLI result file " << result_path.string() << "; the original remains at "
-                                         << backup.string() << ": " << restore_error.message();
-        }
         BOOST_LOG_TRIVIAL(error) << "Failed installing CLI result file " << result_path.string() << ": " << install_error.message();
         return false;
     }
-
-    if (backed_up) {
-        boost::system::error_code remove_error;
-        boost::filesystem::remove(backup, remove_error);
-        if (remove_error)
-            BOOST_LOG_TRIVIAL(warning) << "Failed removing obsolete CLI result backup " << backup.string() << ": "
-                                       << remove_error.message();
-    }
     return true;
+}
+
+// Each call owns one import, repair transaction and export. Never retain a
+// Model or a detailed diagnostic tree in the batch, even for duplicate paths.
+static json check_batch_input(const ModelCheckWorkflowOptions& options, size_t index)
+{
+    ModelCheckWorkflowReport report;
+    try {
+        run_model_check_workflow(options, report);
+        return model_check_batch_item(report, index);
+    } catch (const std::bad_alloc&) {
+        throw;
+    } catch (const std::exception& error) {
+        return {{"model_index", index},         {"return_code", report.repair_attempted ? CLI_MODEL_REPAIR_ERROR : CLI_MODEL_CHECK_ERROR},
+                {"error_string", error.what()}, {"failure_kind", report.failure_kind},
+                {"repair_committed", false},    {"output_file", nullptr}};
+    }
+}
+
+static int run_model_check_batch(ModelCheckWorkflowOptions options, const std::vector<std::string>& inputs, bool checkpoint)
+{
+    namespace fs          = boost::filesystem;
+    const fs::path output = fs::absolute(options.output_directory.empty() ? "." : options.output_directory);
+    fs::create_directories(output);
+    json   result   = {{"return_code", CLI_SUCCESS}, {"error_string", ""}, {"batch_size", inputs.size()}, {"model_checks", json::array()}};
+    size_t failures = 0;
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        options.input_file       = fs::absolute(inputs[i]).string();
+        options.output_directory = (output / ("model-" + std::to_string(i))).string();
+        json item                = check_batch_input(options, i);
+        if (item.at("return_code") != CLI_SUCCESS)
+            ++failures;
+        result["model_checks"].push_back(std::move(item));
+
+        // Checkpoints are for crash recovery only. All inputs share this process.
+        const bool done = i + 1 == inputs.size();
+        if (!done && !checkpoint)
+            continue;
+        result["next_index"]   = i + 1;
+        result["failed_count"] = failures;
+        if (done)
+            result["batch_status"] = failures ? "completed_with_errors" : "completed";
+        else
+            result["batch_status"] = "processing";
+        if (!write_cli_result_atomically(output / "result.json", result.dump(2) + "\n"))
+            return CLI_RESULT_WRITE_ERROR;
+    }
+    // Successful delivery of a batch is independent of individual model errors.
+    return CLI_SUCCESS;
 }
 
 bool record_exit_reson(std::string                        outputdir,
@@ -1766,6 +1778,7 @@ int CLI::run(int argc, char **argv)
     const bool stage_options_requested   = std::any_of(m_requested_options.begin(), m_requested_options.end(), [](const auto& key) {
         return key == "model_stage_report" || key == "model_reference";
     });
+    const bool batch_report              = m_config.opt_bool("model_batch_report");
     if (std::find(m_actions.begin(), m_actions.end(), "check_model") != m_actions.end()) {
         ModelCheckWorkflowReport check_report;
         int                      code = CLI_SUCCESS;
@@ -1789,12 +1802,16 @@ int CLI::run(int argc, char **argv)
                                                         "reconstruction_timeout",
                                                         "model_stage_report",
                                                         "model_reference",
+                                                        "model_batch_report",
                                                         "model_inspection_mode"};
             for (const auto& key : m_requested_options)
                 if (allowed_options.count(key) == 0)
                     throw std::invalid_argument("--check-model does not accept this slicing/transform option: " + key);
-            if (m_input_files.size() != 1 || !m_transforms.empty())
-                throw std::invalid_argument("--check-model requires exactly one untransformed STL or OBJ input.");
+            if (m_input_files.empty() || !m_transforms.empty())
+                throw std::invalid_argument("--check-model requires untransformed STL or OBJ inputs.");
+            const bool batch = batch_report || m_input_files.size() > 1;
+            if (batch && stage_options_requested)
+                throw std::invalid_argument("Stage reports and reference files require a single model outside batch mode.");
             if (std::any_of(m_model_cli_specs.begin(), m_model_cli_specs.end(), [](const ModelCliSpec& spec) {
                     return spec.filament_group || spec.arrange_group || spec.color || spec.position || spec.scale || spec.rotation ||
                            spec.support || spec.process;
@@ -1826,6 +1843,22 @@ int CLI::run(int argc, char **argv)
             if (timeout_seconds < 1 || timeout_seconds > 300)
                 throw std::invalid_argument(L("Invalid reconstruction parameters or unsupported resource limits."));
             options.reconstruction_admission.timeout_ms = unsigned(timeout_seconds) * 1000;
+            if (batch) {
+                if (options.inspection_mode != "full" && options.inspection_mode != "basic")
+                    throw std::invalid_argument("Model inspection mode must be basic or full.");
+                // A failure while appending or serializing a checkpoint must
+                // never replace earlier progress with a single-model report.
+                try {
+                    return run_model_check_batch(options, m_input_files, batch_report);
+                } catch (const std::bad_alloc&) {
+                    return CLI_OUT_OF_MEMORY;
+                } catch (const std::exception& error) {
+                    boost::nowide::cerr << error.what() << std::endl;
+                    return CLI_MODEL_CHECK_ERROR;
+                } catch (...) {
+                    return CLI_MODEL_CHECK_ERROR;
+                }
+            }
             run_model_check_workflow(options, check_report);
         } catch (const std::invalid_argument& error) {
             code    = CLI_INVALID_PARAMS;
@@ -1879,8 +1912,10 @@ int CLI::run(int argc, char **argv)
         return code;
     }
     sliced_info.cgal_repair_requested     = cgal_repair_requested;
-    if (std::find(m_requested_options.begin(), m_requested_options.end(), "model_inspection_mode") != m_requested_options.end()) {
-        const std::string message = "--model-inspection-mode requires --check-model.";
+    if (batch_report ||
+        std::find(m_requested_options.begin(), m_requested_options.end(), "model_inspection_mode") != m_requested_options.end()) {
+        const std::string message = batch_report ? "--model-batch-report requires --check-model." :
+                                                   "--model-inspection-mode requires --check-model.";
         boost::nowide::cerr << message << std::endl;
         record_exit_reson(outfile_dir, CLI_INVALID_PARAMS, 0, message, sliced_info);
         return CLI_INVALID_PARAMS;

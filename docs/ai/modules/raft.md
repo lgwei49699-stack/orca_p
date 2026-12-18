@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "raft",
-  "source_fingerprint": "sha256:b0f36a01d3b17821ce5634b1a34c0b4046707742a2c4d0814aad0cee54d99d2d",
-  "reason": "2026-12-09 分盘可关闭共享间距。实际垫层生成、合并和碰撞检查读取切片工艺与最终位置。"
+  "source_fingerprint": "sha256:df7874af560b1fa8141df12c37e0eec46c6687334d943c7225b66a59c366cdb5",
+  "reason": "2026-12-18 批量检测在分盘前返回，原有共享垫层开关的默认值、传递和独立占位行为保持不变。"
 }
 -->
 

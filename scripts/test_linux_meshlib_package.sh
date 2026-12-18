@@ -36,6 +36,9 @@ python3 "$scripts_dir/test_cli_meshlib_reconstruction.py" \
 python3 "$scripts_dir/test_cli_model_stage_report.py" \
     --binary "$binary" --output-dir "$output/model-stage" --meshlib enabled --timeout 180
 
+# Verify the server's single and batch repair contracts on the shipped binary.
+TMPDIR="$output" python3 "$scripts_dir/test_cli_model_check.py" "$binary" --timeout 180
+
 # Independently check that the distributed launcher supplies its own runtime
 # path, including an actual reconstruction rather than just --help.
 timeout 30s "$package/AppRun" --help > "$output/apprun-help.txt" 2>&1

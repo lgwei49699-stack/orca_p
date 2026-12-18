@@ -3,10 +3,12 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:82870704341b15e392fe67289e557f9dd2f7451d2358184286f8d0388432f990",
-  "reason": "2026-12-09 扩展共享垫层准备测试，核对关闭后清理共享标记并保留独立占位。"
+  "source_fingerprint": "sha256:6fe25590f98e3a2d6258fe5125ffcdd3ecdae123b6fceadd86158430e8d384a1",
+  "reason": "2026-12-18 增加 25 件批量处理期间读取进度的回归，在 Linux AppImage 解包后执行模型检查脚本。"
 }
 -->
+
+Linux AppImage 解包并移除构建 SDK 的访问后，运行 `scripts/test_cli_model_check.py`，覆盖单件和批量模型检查与修复，包括 25 件输入期间连续读取进度报告。证据随现有 MeshLib 验证文件上传。见[合并验证](../validation/2026-12-17-multi-model-repair.md)。
 
 `scripts/test_cli_source_group_arrange.py` 接受当前 CLI 以及 `--machine`、`--process`、`--filament` 三份已解析配置。它在隔离目录生成合成组件，检查真实切片、3MF 对象归属、纯 JSON 模式中的超大件插盘顺序及后续组件回填、组间回退、耗材槽位、擦料塔重新试摆及参数冲突。 [来源组验证](../validation/2026-11-10-cli-source-group-arrangement.md)
 

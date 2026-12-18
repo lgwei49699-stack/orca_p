@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:6d00d6f897939165c13336e751bf40829af4413ad60f937bd47a7022a24f9cd8",
-  "reason": "2026-12-09 核对新增键属于 CLI 分盘变换配置，墙线继续读取对象的有效工艺。"
+  "source_fingerprint": "sha256:0d989614d39675ded0978dc3d265abc7ab6ec33758130480f179ac351300172f",
+  "reason": "2026-12-18 新选项只在 CLI 模型检测入口读取。墙数、线宽和 Arachne 路径配置保持不变。"
 }
 -->
 

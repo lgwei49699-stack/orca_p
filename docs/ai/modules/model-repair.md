@@ -3,10 +3,16 @@
 <!-- module-review
 {
   "id": "model-repair",
-  "source_fingerprint": "sha256:8a3ab809ff4b440af25d5b9c285c1558895b9b780659101b873a4b22c4c14e4c",
-  "reason": "2026-11-06 后端交接文档：复核 basic 阳性触发、高级残留证据、MeshLib 完整候选验收和 binary_stl_count_and_size 导出合同，增加后端调用入口；本轮不改 C++，指纹不变。资源配置与未接入后端差距单列，未新增运行或 GUI 通过结论。"
+  "source_fingerprint": "sha256:066d5aeb291d8742db71f70b24a23ebd8c9b5deb66507cc3b0fa99ffa9854bbd",
+  "reason": "2026-12-18 复核逐件模型释放、错误隔离和进度中断恢复，保留旧单件返回及桌面端事务。"
 }
 -->
+
+## 多文件独立修复
+
+批量调用沿用 [模型检查入口](cli.md#多文件模型检查与修复)。每次调用 `run_model_check_workflow` 仅持有一份输入的工作模型，basic 在一次导入内检查、按需高级修复并复检。报告把初检投影到 `before`，保留最终检查结果和 `repair_committed`。每项产物写入 `model-序号` 下独立工作目录。进程中断时读取最近一次已发布的批量报告。同名或重复输入各占一个位置。
+
+一个进程依次完成所有输入，文件大小和内存读数均不触发分组或提前退出。每件完成后释放对应的模型及详细报告，分配器可能保留内存供后续模型复用。原有 GUI 选中对象的事务、保色和完整检查策略不变。
 
 GUI 与 CLI 共用一次 MeshLib 原生重建，恢复 SDK 默认预细分和绕数精度；明确需要封孔时使用 HoleWindingNumber，其他情况沿用 Auto；候选先执行既有完整网格验收，通过就保留；只有精确曲面检查报告自交时，调用一次 SDK CutAndFill 局部修补（补片边长采用本次体素、mimicPatch 保持默认关闭），再完整验收。其他失败不盲目进入自交修补；不增加第二次整模重建。同步回调只传值数组给现有验收，SDK 原生候选保持原拓扑；原件 SDK 网格和输入数组先释放，避免不必要的驻留。修补不重新导入候选，不改变面序；局部修补前依据保存在 pre_cleanup_mesh_check，修补耗时位于 sdk.elapsed_ms.local_cleanup，final_mesh_check 为最后实际候选的检查。SDK API 的墙钟包含同步验收，不能与 candidate_validation 相加当总耗时。输入重复面/退化面沿用原有曲面整理，避免反向重合的内壁在绕数计算中相互抵消。网格通过、几何告警和 App 自动采用分别记录。 [当前对照与限制](../validation/2026-11-05-mac-rebuild-comparison.md)
 

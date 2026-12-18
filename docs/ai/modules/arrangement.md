@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "arrangement",
-  "source_fingerprint": "sha256:cc952a1c49ae924b876688666079068027ad14862dcc95ed81a0697664c2fb75",
-  "reason": "2026-12-09 共享垫层开关默认开启。关闭时跳过共享试摆，沿用独立垫层占位和混排保护距离。"
+  "source_fingerprint": "sha256:00a4d0cfee714c7135a97f5b3f7a5bbdb7825fe6d2e6b43183fa76d50d4dcc40",
+  "reason": "2026-12-18 多文件检测在加载排盘参数前直接返回，拒绝变换和分组选项。来源分组、盘号和间距保持原行为。"
 }
 -->
 

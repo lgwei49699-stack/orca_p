@@ -3,10 +3,12 @@
 <!-- module-review
 {
   "id": "build",
-  "source_fingerprint": "sha256:c24869d9d4c4909e5f13cb4b99c8cba1d26a155efbeaf026c2cdb917af0db955",
-  "reason": "核对 MeshRepair.cpp 与其他 CGAL 使用者的模板编译配置，移除单文件 TBB 宏并补充 Linux 与 Mac 回归记录。"
+  "source_fingerprint": "sha256:7f798d6eed20d616a1ad4ed532d07080d2f39003f246c766fcfb9870a6b161ba",
+  "reason": "2026-12-18 Linux 最终包检查增加模型检查和批量修复回归，复用解包后的可执行文件与证据目录，构建参数和发版条件不变。"
 }
 -->
+
+Linux AppImage 解包并移除构建 SDK 的访问后，运行 `scripts/test_cli_model_check.py`，覆盖单件和批量模型检查与修复。证据随现有 MeshLib 验证文件上传。见[合并验证](../validation/2026-12-17-multi-model-repair.md)。
 
 删除已退出产品的绕数分块测试目标与 Linux 对应 CI 步骤；打包冒烟继续验证原生重建及产物完整性。已验证 Mac 构建。 [本轮验证](../validation/2026-10-31-cgal-621-upgrade.md)
 

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:6928faec2dfb2067efa4d7d0cc3a7a391649541badf2a265f233e6ba61d0ab7f",
-  "reason": "2026-12-09 共享垫层开关进入原分盘参数，耗材绑定及擦料塔占位继续按现有配置计算。"
+  "source_fingerprint": "sha256:eef4134c3e2ada8595c520be2abe5a5bcc0793a8b3ae31461b02d4152975067a",
+  "reason": "2026-12-18 批次按文件独立导入，沿用每件的 OBJ 材质读取策略。未修改耗材槽、颜色映射和擦料塔。"
 }
 -->
 

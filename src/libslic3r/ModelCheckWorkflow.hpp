@@ -57,6 +57,10 @@ struct ModelCheckWorkflowReport
 // legacy advanced repair still throws on no progress. Never overwrites the input.
 void run_model_check_workflow(const ModelCheckWorkflowOptions& options, ModelCheckWorkflowReport& report);
 
+// Project one completed input before releasing its detailed report. Batch callers
+// correlate by ordinal, including when paths or file names are repeated.
+nlohmann::json model_check_batch_item(const ModelCheckWorkflowReport& report, std::size_t index);
+
 // Public schema v4: full preserves six fields and seven issue counts.
 // Explicit basic mode declares its scope and marks unrequested checks.
 // Explicit repair_evidence requests add a versioned boundary evidence object. No artifact path fields;
