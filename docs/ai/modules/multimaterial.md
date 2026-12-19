@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:42650c3aa3f8cdc7331aab5c6e96dd6ccfb3a6eda2dcb717b13d2fd3d4a5d7a9",
-  "reason": "仍逐件加载 OBJ 和材质，保留原有耗材槽、颜色映射与擦料塔配置。"
+  "source_fingerprint": "sha256:98f18465427de330c069b48b3780dfa58a2c55bb86bbb0a2e4a9e363bc945752",
+  "reason": "WipeTower2 复用整行清理算法估算占位，生成后以塔脚实测结果定位，换料序列不变。"
 }
 -->
+
+## 擦料塔外框定位
+
+只在显式指定右上角时，`Print::align_wipe_tower` 遍历塔内正宽挤出线段，计入半线宽及结束清理，跳过不随塔平移的预挤出。盘内目标点减去局部外框最大值即塔身原点。未改变换料规划、冲刷体积和路径顺序。详见[分盘与切片验证](../validation/2026-12-20-ep7-wipe-tower.md)。
 
 ## 职责与边界
 

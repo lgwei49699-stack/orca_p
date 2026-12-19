@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:541318c8a43340f5c35e4bf1ff9d9c93c1d719c6e338e8c5bff481c2102fa791",
-  "reason": "核对独立检查参数和退出位置，墙数、线宽和 Arachne 配置保持不变。"
+  "source_fingerprint": "sha256:6b0f9e26e2229f6082afc51a19578d24b9606c426a0a32abbd20ad7d58fa7672",
+  "reason": "擦料塔的加强筋参与外框计算，模型墙的周长、线宽及 Arachne 生成规则不变。"
 }
 -->
 

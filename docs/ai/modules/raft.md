@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "raft",
-  "source_fingerprint": "sha256:71f032bf56d8de20266a6840fdddbde14fe3d0e3507ed8b7cde8af5b54a29e35",
-  "reason": "多文件检查不读取垫层参数。共享垫层开关和独立预留间距通过分盘测试。"
+  "source_fingerprint": "sha256:b1152f43ad2cace058324297eb0c932fb0b5cea235d86654fd05455f2e0b62dd",
+  "reason": "定位只改变塔的 XY，不合并层高或改动逐件筏层配置及共享策略。"
 }
 -->
 

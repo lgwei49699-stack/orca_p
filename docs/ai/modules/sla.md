@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:1cc16b3be3dc88915c290d7101704328a8224695c8eff64d81958fd4a00909f8",
-  "reason": "多文件检测从 CLI 独立返回，未修改打印技术选择、SLA 模型导入或支撑。"
+  "source_fingerprint": "sha256:38e71d6fcf7408d8fb140ae26e8a341fb5595298e3bebfae09328ba2c5375c57",
+  "reason": "新参数仅在 FFF 擦料塔排布和导出中消费，未改 SLA 配置或切片步骤。"
 }
 -->
 

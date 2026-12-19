@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "adhesion",
-  "source_fingerprint": "sha256:5d733c72d6f4d96422d9adf561738657867328d7d5affa81eea798c56d5adb76",
-  "reason": "模型检测和修复不做落床或底座计算，未修改 Skirt 或 Brim 参数。"
+  "source_fingerprint": "sha256:73e63961d287613a6c1ba420e2cfeaaa942b6d62db120dc88bd496dd86f9db58",
+  "reason": "按实际含线宽的塔脚定位，新增与模型和支撑 Brim 的投影检查，保留原附着生成流程。"
 }
 -->
+
+## 固定塔脚与附着路径
+
+CLI 指定外框角时，塔的外沿已包含整圈 Brim 和料线半宽。模型和支撑生成的 Brim 在世界坐标中与塔脚矩形单独比较。现有模型间 Brim 规则保持不变。
 
 ## 职责与边界
 

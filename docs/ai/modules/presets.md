@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:d8f8c98bf63f439a9e98e5a2321adda78d9d4e34681f696a554dfe50b1af2829",
-  "reason": "多文件检测沿用已有 CLI 选项，核对打印配置和重建资源预算均未改变。"
+  "source_fingerprint": "sha256:28654dafc81832e3bcff55690171fb9775960a8475ca7c8f4371210c37c7e343",
+  "reason": "右上角仅存在于 CLI 调用中，工程继续保存各盘塔身坐标，未新增预设字段。"
 }
 -->
 

@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:e575397a4e785dedd933ad112dbaf0bd98ed0c2b65c03cac4ace82dcbf5c71f7",
-  "reason": "核对检测与修复的提前返回路径，普通切片入口和启用自动修复的切片命令均保持不变。"
+  "source_fingerprint": "sha256:035418b891abeccf4caec1821d41ffc1512c5a47cb8c8f8c2a058ad9492a8fe5",
+  "reason": "切片生成换料路径后且计算首层凸包前，按盘内实际挤出范围确定塔身位置。"
 }
 -->
+
+## 切片阶段的塔位
+
+指定塔脚右上角时，`psWipeTower` 完成前回写实际塔身坐标。首层凸包、模型冲突检查和导出共用同一位置。CLI 在导出前用含线宽的外框检查设备边界、禁区、模型实例凸包以及模型和支撑的 Brim。凸包相交可能保守拒绝实际路径分离的凹形物体。未指定时沿用原检查。
 
 ## 职责与边界
 

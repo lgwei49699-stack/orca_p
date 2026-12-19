@@ -4844,6 +4844,9 @@ void GCode::append_full_config(const Print &print, std::string &str)
         if (!is_banned(key) && !cfg.option(key)->is_nil()) {
             if (key == "wipe_tower_x" || key == "wipe_tower_y") {
                 ss << std::fixed << std::setprecision(3) << "; " << key << " = " << dynamic_cast<const ConfigOptionFloats*>(cfg.option(key))->get_at(print.get_plate_index()) << "\n";
+                // A later plate may still have its provisional origin. Emit only this plate's resolved coordinate.
+                if (print.has_wipe_tower_anchor())
+                    continue;
             }
             if(key == "extruder_colour")
                 ss << "; " << key << " = " << cfg.opt_serialize("filament_colour") << "\n";

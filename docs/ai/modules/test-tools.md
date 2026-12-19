@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:353a80e10ed3f03d6d1c92d9b12dffbb4590def94d45b9ed7ae084761494482e",
-  "reason": "覆盖单件与数组结果一致性、七项检查、损坏输入、重复路径、25 件批量以及临时文件清理。"
+  "source_fingerprint": "sha256:38bf31a57609841a72c84dab7d3ee5ac546d4781bba045e1b7596284c6a7aa77",
+  "reason": "扩充按来源分盘脚本和排盘单测，覆盖塔脚定位、工程和 G-code 坐标以及失败分支。"
 }
 -->
+
+## 擦料塔回归
+
+`test_cli_source_group_arrange.py` 的 `verify_wipe_tower_positions` 使用 EP7 数据生成缩小平台，检查单色、按色多盘、矩形及 Rib、低层高、坐标覆盖、越界和碰撞。运行示例见[验证记录](../validation/2026-12-20-ep7-wipe-tower.md)。
 
 Linux AppImage 解包并移除构建 SDK 的访问后，运行 `scripts/test_cli_model_check.py`，覆盖单件和批量模型检查与修复，包括 25 件输入的顺序、损坏件隔离及重复文件的独立输出。证据随现有 MeshLib 验证文件上传。见[合并验证](../validation/2026-12-17-multi-model-repair.md)。
 

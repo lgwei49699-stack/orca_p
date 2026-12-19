@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:2015807e8fac4ec9bb93f79d493607aba0efb2e14d0af869302780e612b3ab3e",
-  "reason": "CLI 批量处理直接返回模型检查结果，未引入支撑阶段，支撑配置保持不变。"
+  "source_fingerprint": "sha256:d49c24242e3929a120cc06a6e692dbe7aec01e544e9955698e355a2e30632f10",
+  "reason": "外框检查读取支撑 Brim，支撑生成和支撑用料策略不变。"
 }
 -->
 

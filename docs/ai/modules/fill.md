@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "fill",
-  "source_fingerprint": "sha256:aba382ee2a0df9e45d8ce5c5cb5c6137fe8d1739350726ac6e6d698bf1b7566f",
-  "reason": "变动限于独立文件检测参数。填充、顶底面和窄区参数保持原有默认值。"
+  "source_fingerprint": "sha256:ae2f92f4dbbbb70448ef5c042334b1f747e170f8fbdf0386d329c4bd0f19e183",
+  "reason": "复核共享切片入口。外框校准在换料规划后执行，不改填充方向、密度和顶底面。"
 }
 -->
 

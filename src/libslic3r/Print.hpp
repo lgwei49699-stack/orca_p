@@ -22,6 +22,7 @@
 #include <Eigen/Geometry>
 
 #include <functional>
+#include <optional>
 #include <set>
 
 #include "calib.hpp"
@@ -747,7 +748,9 @@ struct WipeTowerData
     float                                                 brim_width;
     float                                                 height;
 
+    BoundingBoxf anchored_footprint; // Plate-local, including brim, ribs and deposited line width.
     void clear() {
+        anchored_footprint = {};
         priming.reset(nullptr);
         tool_changes.clear();
         final_purge.reset(nullptr);
@@ -949,6 +952,8 @@ public:
     PrintStatistics&            print_statistics() { return m_print_statistics; }
 
     // Wipe tower support.
+    void                        set_wipe_tower_top_right(const Vec2d& corner);
+    bool                        has_wipe_tower_anchor() const { return m_wipe_tower_top_right.has_value(); }
     bool                        has_wipe_tower() const;
     const WipeTowerData&        wipe_tower_data(size_t filaments_cnt = 0) const;
     const ToolOrdering& 		tool_ordering() const { return m_tool_ordering; }
@@ -1043,6 +1048,7 @@ private:
 
     void                _make_skirt();
     void                _make_wipe_tower();
+    void                align_wipe_tower();
     void                finalize_first_layer_convex_hull();
 
     // Islands of objects and their supports extruded at the 1st layer.
@@ -1074,6 +1080,7 @@ private:
     // Following section will be consumed by the GCodeGenerator.
     ToolOrdering 							m_tool_ordering;
     WipeTowerData                           m_wipe_tower_data {m_tool_ordering};
+    std::optional<Vec2d>                    m_wipe_tower_top_right;
 
     // Estimated print time, filament consumed.
     PrintStatistics                         m_print_statistics;

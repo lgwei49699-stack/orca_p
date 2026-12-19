@@ -8301,6 +8301,13 @@ CLIMiscConfigDef::CLIMiscConfigDef()
 {
     ConfigOptionDef* def;
 
+    def             = this->add("wipe_tower_top_right", coPoint);
+    def->label      = L("Wipe tower top-right corner");
+    def->tooltip    = L("Set the top-right corner of the wipe tower including ribs and brim on each plate (X,Y in mm, 0 degrees).");
+    def->cli        = "wipe-tower-top-right";
+    def->cli_params = "X,Y";
+    def->set_default_value(new ConfigOptionPoint());
+
     /*def = this->add("ignore_nonexistent_config", coBool);
     def->label = L("Ignore non-existent config files");
     def->tooltip = L("Do not fail if a file supplied to --load does not exist.");

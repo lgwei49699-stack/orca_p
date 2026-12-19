@@ -62,6 +62,7 @@ void Print::clear()
 	std::scoped_lock<std::mutex> lock(this->state_mutex());
     // The following call should stop background processing if it is running.
     this->invalidate_all_steps();
+    m_wipe_tower_top_right.reset();
 	for (PrintObject *object : m_objects)
 		delete object;
 	m_objects.clear();
@@ -372,6 +373,16 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
             invalidated |= object->invalidate_step(ostep);
 
     return invalidated;
+}
+
+void Print::set_wipe_tower_top_right(const Vec2d& corner)
+{
+    std::scoped_lock<std::mutex> lock(this->state_mutex());
+    if (m_wipe_tower_top_right && *m_wipe_tower_top_right == corner)
+        return;
+    m_wipe_tower_top_right = corner;
+    invalidate_step(psWipeTower);
+    invalidate_step(psSkirtBrim);
 }
 
 void Print::set_plate_origin(Vec3d origin)
@@ -966,6 +977,9 @@ static StringObjectException layered_print_cleareance_valid(const Print &print, 
         convex_hulls_other.emplace_back(convex_hull);
     }
 
+    // The final footprint of an anchored tower is checked after tool ordering.
+    if (print.has_wipe_tower_anchor())
+        return {};
     //BBS: add the wipe tower check logic
     const PrintConfig &       config   = print.config();
     int                 filaments_count = print.extruders().size();
@@ -2269,6 +2283,8 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
         m_tool_ordering.clear();
         if (this->has_wipe_tower()) {
             this->_make_wipe_tower();
+            if (m_wipe_tower_top_right && !m_wipe_tower_data.tool_changes.empty())
+                align_wipe_tower();
         } else if (this->config().print_sequence != PrintSequence::ByObject) {
         	// Initialize the tool ordering, so it could be used by the G-code preview slider for planning tool changes and filament switches.
         	m_tool_ordering = ToolOrdering(*this, -1, false);
@@ -2398,7 +2414,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
         using Clock                 = std::chrono::high_resolution_clock;
         auto            startTime   = Clock::now();
         std::optional<const FakeWipeTower *> wipe_tower_opt = {};
-        if (this->has_wipe_tower()) {
+        if (this->has_wipe_tower() && (!m_wipe_tower_top_right || !m_wipe_tower_data.tool_changes.empty())) {
             m_fake_wipe_tower.set_pos({m_config.wipe_tower_x.get_at(m_plate_index), m_config.wipe_tower_y.get_at(m_plate_index)});
             wipe_tower_opt = std::make_optional<const FakeWipeTower *>(&m_fake_wipe_tower);
         }
@@ -2684,6 +2700,11 @@ Points Print::first_layer_wipe_tower_corners(bool check_wipe_tower_existance) co
     Points corners;
     if (check_wipe_tower_existance && (!has_wipe_tower() || m_wipe_tower_data.tool_changes.empty()))
         return corners;
+    if (m_wipe_tower_data.anchored_footprint.defined) {
+        BoundingBoxf box = m_wipe_tower_data.anchored_footprint;
+        box.translate(m_origin.head<2>());
+        return scaled(box).polygon().points;
+    }
     {
         double width = m_config.prime_tower_width + 2*m_wipe_tower_data.brim_width;
         double depth = m_wipe_tower_data.depth + 2*m_wipe_tower_data.brim_width;
@@ -2855,6 +2876,41 @@ const WipeTowerData &Print::wipe_tower_data(size_t filaments_cnt) const
 bool Print::enable_timelapse_print() const
 {
     return m_config.timelapse_type.value == TimelapseType::tlSmooth;
+}
+
+void Print::align_wipe_tower()
+{
+    // The generator emits local paths. G-code, brim generation and conflict checks
+    // consume the translated origin later, so no second slicing pass is needed.
+    BoundingBoxf& bounds  = m_wipe_tower_data.anchored_footprint;
+    const auto    include = [&](const WipeTower::ToolChangeResult& change) {
+        if (change.priming)
+            return;
+        Vec2d previous = change.start_pos.cast<double>();
+        for (const auto& move : change.extrusions) {
+            const Vec2d end = move.pos.cast<double>();
+            if (move.width > 0.f) {
+                const Vec2d radius = Vec2d::Constant(move.width / 2.);
+                bounds.merge(previous.cwiseMin(end) - radius);
+                bounds.merge(previous.cwiseMax(end) + radius);
+            }
+            previous = end;
+        }
+    };
+    for (const auto& layer : m_wipe_tower_data.tool_changes)
+        for (const auto& change : layer)
+            include(change);
+    if (m_wipe_tower_data.final_purge)
+        include(*m_wipe_tower_data.final_purge);
+    if (!bounds.defined)
+        return;
+
+    const Vec2d origin = *m_wipe_tower_top_right - bounds.max;
+    bounds.translate(origin);
+    m_config.wipe_tower_x.values.at(m_plate_index)               = origin.x();
+    m_config.wipe_tower_y.values.at(m_plate_index)               = origin.y();
+    m_full_print_config.opt_float("wipe_tower_x", m_plate_index) = origin.x();
+    m_full_print_config.opt_float("wipe_tower_y", m_plate_index) = origin.y();
 }
 
 void Print::_make_wipe_tower()

@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 
+#include "libslic3r/GCode/WipeTower2.hpp"
 #include "libslic3r/ModelArrange.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -1392,6 +1393,29 @@ TEST_CASE("CLI color arrange groups are independent from filament assignments", 
     CHECK(arrangement::arrange_groups_compatible("#FF0000", red_group));
     CHECK_FALSE(arrangement::arrange_groups_compatible("#00FF00", red_group));
     CHECK_FALSE(arrangement::arrange_groups_compatible("#FF0000", mixed_groups));
+}
+
+TEST_CASE("Wipe tower planning reserves full wipe lines, ribs and brim", "[Arrange][WipeTower]")
+{
+    auto config                                     = DynamicPrintConfig::full_print_config();
+    config.opt_float("prime_tower_width")           = 35.;
+    config.opt_float("prime_volume")                = 45.;
+    config.opt_float("prime_tower_brim_width")      = 3.;
+    config.opt_float("nozzle_diameter", 0)          = 0.4;
+    config.opt_float("wipe_tower_rib_width")        = 8.;
+    config.opt_float("wipe_tower_extra_rib_length") = 0.;
+    config.opt_float("initial_layer_print_height") = config.opt_float("layer_height") = 0.2;
+    config.option<ConfigOptionEnum<WipeTowerWallType>>("wipe_tower_wall_type")->value = wtwRib;
+    const auto four                                                                   = WipeTower2::estimate_footprint(config, 4);
+    CHECK(four.size().x() == Approx(50.));
+    CHECK(four.size().y() == Approx(45.5));
+    CHECK(WipeTower2::estimate_footprint(config, 2).size().y() < four.size().y());
+
+    config.opt_float("layer_height") = 0.08;
+    const auto thin                  = WipeTower2::estimate_footprint(config, 4);
+    CHECK(thin.size().y() == Approx(85.5));
+    std::swap(config.opt_float("initial_layer_print_height"), config.opt_float("layer_height"));
+    CHECK(WipeTower2::estimate_footprint(config, 4).size().y() == Approx(thin.size().y()));
 }
 
 TEST_CASE("Arrange reserves a wipe tower only when it is actually needed", "[Arrange][WipeTower]")

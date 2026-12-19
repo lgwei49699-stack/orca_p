@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-parameters",
-  "source_fingerprint": "sha256:230a89555d88036f0815094b73e29525c296025809110759c1d2b5d2625735f6",
-  "reason": "多文件输入仅属于 CLI。核对参数面板和对象覆盖，桌面交互保持原样。"
+  "source_fingerprint": "sha256:d6dc5920d8bb0aab96f3790c4978f3aa138daff9412c481b3104494ee4623537",
+  "reason": "新参数属于 CLIMiscConfigDef，不进入 GUI 的工艺面板和对象覆盖。"
 }
 -->
 
