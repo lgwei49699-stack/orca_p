@@ -13,6 +13,101 @@ import zipfile
 from test_cli_oversized_arrange import project_state, save_json, write_box
 
 
+def verify_wipe_tower_positions(work, run, box, filament, color_parts):
+    """Check the plate-local outer edge in G-code and the body origin stored in each 3MF."""
+    anchor = ("--wipe-tower-top-right", "92,92")
+    parts = [box(f"fixed-{i}", None, (24, 24, 2)) for i in range(2)]
+    bindings = {part[0]: ["--model-filaments", str(path)]
+                for part, path in zip(parts, (filament, work / "second.json"))}
+    placed = {name: [*opts, "--model-position", f"{25 + 45 * i},25,0"]
+              for i, (name, opts) in enumerate(bindings.items())}
+
+    def check(label, components=parts, *, options=bindings, flags=anchor, arrange=True, plates=1, tower=True):
+        _, state = run(label, components, mode=False, profile="position", model_opts=options,
+                       extra=flags, arrange=arrange, sliced=True)
+        assert len(state["members"]) == plates, (label, state["members"])
+        with zipfile.ZipFile(work / label / "layout.3mf") as archive:
+            settings = json.loads(archive.read("Metadata/project_settings.config"))
+            coords = [list(map(float, settings["wipe_tower_" + axis])) for axis in "xy"]
+            for i in range(plates):
+                gcode = archive.read(f"Metadata/plate_{i + 1}.gcode").decode()
+                assert (";TYPE:Prime tower" in gcode) == tower, (label, i)
+                if not tower or anchor[0] not in flags:
+                    continue
+                before, brim = gcode.split("; WIPE_TOWER_BRIM_START", 1)
+                brim = brim.split("; WIPE_TOWER_BRIM_END", 1)[0]
+                radius = float(re.findall(r";WIDTH:([\d.]+)", before)[-1]) / 2
+                for axis, values in zip("XY", coords):
+                    positions = list(map(float, re.findall(r"\b" + axis + r"(-?[\d.]+)", brim)))
+                    assert abs(max(positions) + radius - 92) < 0.01, (label, i, axis, max(positions), radius)
+                    origins = re.findall(r"^; wipe_tower_" + axis.lower() + r" = (.*)$", gcode, re.M)
+                    assert len(origins) == 1, (label, i, axis, origins)
+                    origin = float(origins[0])
+                    assert len(values) == plates and abs(values[i] - origin) < 0.001, (label, i, axis, values, origin)
+                    if settings["wipe_tower_wall_type"] == "rectangle":
+                        assert abs(min(positions) + 3 - origin) < 0.3, (label, i, axis, origin)
+        return coords
+
+    # The original body coordinates alone remain subject to automatic placement.
+    automatic = check("tower-auto", flags=())
+    legacy = check("tower-old-xy", flags=("--wipe-tower-x", "31", "--wipe-tower-y", "35"))
+    assert automatic == legacy and legacy != [[31], [35]], (automatic, legacy)
+    arranged = check("tower-arranged")
+    independent = check("tower-independent", options=placed, arrange=False)
+    assert arranged == independent, (arranged, independent)
+    check("tower-single-material", options={}, tower=False)
+    check("tower-ignored", flags=(*anchor, "--ignore-wipe-tower"), tower=False)
+    check("tower-color-plates", color_parts, options={}, flags=(*anchor, "--arrange-by-color", "1"), plates=2)
+
+    run("tower-project-bounds", parts, mode=False, profile="position", model_opts=placed, arrange=False,
+        extra=(anchor[0], "92,101"), error="CLI wipe tower position is outside the printable area.")
+    run("tower-rotation", parts, mode=False, profile="position", model_opts=bindings,
+        extra=(*anchor, "--wipe-tower-rotation-angle", "180"), error="0 degrees of rotation")
+    check("tower-xy-override", flags=(*anchor, "--wipe-tower-x", "31", "--wipe-tower-y", "35"))
+
+    # Four materials at 0.08 mm need more than 45 mm depth even without the brim.
+    thin = [box(f"thin-{i}", None, (16, 16, 2)) for i in range(4)]
+    colors = {}
+    for part, color in zip(thin, ("#FF0000", "#00FF00", "#0000FF", "#FFFF00")):
+        path = work / (part[0] + ".json")
+        save_json(path, dict(json.loads(filament.read_text()), filament_colour=[color]))
+        colors[part[0]] = ["--model-filaments", str(path)]
+    rib = (*anchor, "--wipe-tower-wall-type", "rib", "--prime-tower-width", "35", "--prime-volume", "45",
+           "--wipe-tower-rib-width", "8", "--layer-height", "0.08", "--auto-plate", "0")
+    rows, _ = run("tower-preview", thin, mode=False, profile="position", model_opts=colors, extra=rib, project=False)
+    for row in rows:
+        x, y, _ = row["position"]
+        # The actual EP7 tower reaches below Y=33 and left of X=46 on this bed.
+        assert row["plate_index"] == 0 and (x + 8 <= 46 or y + 8 <= 33), row
+    check("tower-rib-thin", thin, options=colors, flags=rib)
+
+    excluded = work / "position-excluded.json"
+    save_json(excluded, dict(json.loads((work / "position-machine.json").read_text()),
+                             bed_exclude_area=["90x60", "100x60", "100x100", "90x100"]))
+    collision = dict(placed)
+    name = parts[1][0]
+    collision[name] = [*bindings[name], "--model-position", "70,74,0"]
+    # A 24 mm box ends at X=66, just clear of the tower. Only its own brim overlaps.
+    nearby = dict(placed)
+    nearby[name] = [*bindings[name], "--model-position", "54,78,0"]
+    check("tower-nearby", options=nearby, arrange=False)
+    run("tower-model-brim", parts, mode=False, profile="position", model_opts=nearby, arrange=False, sliced=True,
+        extra=(*anchor, "--brim-type", "outer_only", "--brim-width", "4", "--brim-object-gap", "0.1"), error="conflict")
+    assert json.loads((work / "tower-model-brim/result.json").read_text())["return_code"] == -101
+
+    for label, arrange, point, printer, options, code in (
+        ("tower-invalid-arrange", True, "101,92", None, bindings, -2),
+        ("tower-invalid-slice", False, "92,101", None, placed, -2),
+        ("tower-excluded-brim", True, "92,92", excluded, bindings, -2),
+        ("tower-model-conflict", False, "92,92", None, collision, -101),
+    ):
+        run(label, parts, mode=False, profile="position", model_opts=options,
+            extra=(anchor[0], point), printer=printer, arrange=arrange, sliced=not arrange,
+            error="CLI wipe tower position is outside the printable area." if code == -2 else "conflict")
+        result = json.loads((work / label / "result.json").read_text())
+        assert result["return_code"] == code, (label, result["return_code"], result.get("error_string"))
+
+
 def verify_color_sources(work, run, box):
     red, black, green = "#FF0000", "#000000", "#00FF00"
     mtl = work / "palette.mtl"
@@ -63,7 +158,7 @@ def verify_color_sources(work, run, box):
     # Without source IDs, the same OBJs still use their first face color.
     _, legacy = run("legacy-primary-color", [(mixed[0], None), (reverse[0], None)], mode=False, extra=("--arrange-by-color",))
     assert len(legacy["members"]) == 2
-    verify("palette-mixed-tower", [mixed, reverse, rgb], [[mixed, reverse], [rgb]], tower=True)
+    verify("palette-mixed-tower", [mixed, reverse, rgb], [[mixed, reverse], [rgb]], profile="tower")
     oversized = box("palette-overflow", 1, (150, 140, 2))
     rows, _ = run("palette-preview", [oversized, mixed, pure_green], mode=False, project=False, extra=("--arrange-by-color",),
                   model_opts={pure_green[0]: ["--model-color", green]})
@@ -94,6 +189,7 @@ def verify_color_sources(work, run, box):
            options={part[0]: ["--model-filaments", blue] for part in [partial, mapped]}, sliced=True)
     run("palette-missing-id", [rr, (other_red[0], None)], mode=False, extra=("--arrange-by-color", "1"),
         error="Each STL or OBJ input")
+    return [mixed, reverse, rgb]
 
 
 def main():
@@ -114,23 +210,34 @@ def main():
     save_json(work / "process.json", process)
     save_json(work / "tower.json", dict(process, enable_prime_tower="1", timelapse_type="1",
                                         prime_tower_width="18", prime_volume="10"))
+    save_json(work / "position-machine.json", dict(machine, purge_in_prime_tower="0", enable_filament_ramming="0"))
+    save_json(work / "position.json", dict(process, enable_prime_tower="1", timelapse_type="0",
+                                           prime_tower_width="18", prime_volume="25", prime_tower_brim_width="3",
+                                           wipe_tower_wall_type="rectangle", wipe_tower_rotation_angle="0",
+                                           layer_height="0.2", initial_layer_print_height="0.2",
+                                           wipe_tower_x=["68"], wipe_tower_y=["8"]))
     filament = args.filament.resolve(strict=True)
     save_json(work / "second.json", dict(json.loads(filament.read_text()), filament_colour=["#1100BB"]))
     (work / "data").mkdir()
 
-    def run(label, components, *, mode=True, extra=(), sliced=False, tower=False, error=None, model_opts=None, project=True):
+    def run(label, components, *, mode=True, extra=(), sliced=False, profile="process", error=None,
+            model_opts=None, project=True, arrange=True, printer=None):
         out = work / label
         out.mkdir()
-        flags = ["--load-settings", f"{work / 'machine.json'};{work / ('tower.json' if tower else 'process.json')}",
+        if printer is None:
+            printer = work / ("position-machine.json" if profile == "position" else "machine.json")
+        flags = ["--load-settings", f"{printer};{work / (profile + '.json')}",
                  "--load-filaments", str(filament), "--export-model-transforms",
-                 "--arrange", "1", "--arrange-spacing", "2", "--allow-multicolor-oneplate"]
+                 "--arrange", str(int(arrange)), "--arrange-spacing", "2", "--allow-multicolor-oneplate"]
+        if not arrange:
+            flags += ["--auto-plate", "0"]
         if project:
             flags += ["--export-3mf", "layout.3mf"]
         if mode:
             flags += ["--arrange-by-source-group", "1"]
         if sliced:
             flags += ["--slice", "0"]
-        if not tower:
+        if profile == "process":
             flags += ["--ignore-wipe-tower"]
         for name, group in components:
             flags += ["--model", name]
@@ -164,7 +271,7 @@ def main():
                 assert len(gcodes) == len(actual["members"]) and all(b"G1 " in archive.read(name) for name in gcodes)
         if label == "ten-all-fit":
             assert re.findall(r"begin movable=([1-9][0-9]*)", log) == ["10"]
-        if tower:
+        if profile == "tower":
             assert "reserve wipe tower on logical bed" in log and "per-bed wipe tower pass" in log
         print(f"PASS {label}: {actual['members']}", flush=True)
         return rows, actual
@@ -270,10 +377,11 @@ def main():
     assert assigned == slots("ordinary-materials")
     assert {name: set(values) for name, values in assigned.items()} == {tiny[0][0]: {"1"}, mesh.name: {"2"}}
     tower_parts = [box(f"tower-part-{i}", 7, (53, 53, 2)) for i in range(2)]
-    _, state = run("tower-pass", [*tower_parts, extra_part], tower=True)
+    _, state = run("tower-pass", [*tower_parts, extra_part], profile="tower")
     assert members(state)[-1] == {extra_part[0]} and len(members(state)) >= 3
 
-    verify_color_sources(work, run, box)
+    color_parts = verify_color_sources(work, run, box)
+    verify_wipe_tower_positions(work, run, box, filament, color_parts)
 
     for label, components, mode, extra, error in (
         ("no-switch", tiny[:1], False, (), "--model-source-group requires"),

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:0d989614d39675ded0978dc3d265abc7ab6ec33758130480f179ac351300172f",
-  "reason": "2026-12-18 新选项只在 CLI 模型检测入口读取。墙数、线宽和 Arachne 路径配置保持不变。"
+  "source_fingerprint": "sha256:6b0f9e26e2229f6082afc51a19578d24b9606c426a0a32abbd20ad7d58fa7672",
+  "reason": "擦料塔的加强筋参与外框计算，模型墙的周长、线宽及 Arachne 生成规则不变。"
 }
 -->
 

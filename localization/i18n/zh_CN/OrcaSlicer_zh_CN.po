@@ -18544,14 +18544,6 @@ msgstr "配合 --repair-model cgal 或 --check-model 使用，仅导入 OBJ 几�
 msgid "Inspect STL or OBJ files individually in input order without slicing. STL import includes automatic repair."
 msgstr "按输入顺序逐个检测 STL 或 OBJ 文件，无需切片。STL 导入包含自动修复。"
 
-#: src/libslic3r/PrintConfig.cpp
-msgid "Model batch report"
-msgstr "模型批量处理报告"
-
-#: src/libslic3r/PrintConfig.cpp
-msgid "With --check-model, write progress after each input and use the batch report format even for one file."
-msgstr "配合 --check-model 使用，每处理完一个文件就写入进度，单个文件也使用批量报告格式。"
-
 #: src/slic3r/GUI/GUI_ObjectList.cpp
 #, c-format, boost-format
 msgid "Error: %1$d unpaired mesh edge."
@@ -20112,3 +20104,15 @@ msgstr "模型来源组"
 
 msgid "Positive source group number of this component for --arrange-by-source-group or palette-aware --arrange-by-color."
 msgstr "组件所属来源的正整数编号，用于 --arrange-by-source-group 或按用色集合排盘的 --arrange-by-color。"
+
+msgid "Wipe tower top-right corner"
+msgstr "擦拭塔外框右上角"
+
+msgid "Set the top-right corner of the wipe tower including ribs and brim on each plate (X,Y in mm, 0 degrees)."
+msgstr "设置每盘擦拭塔外框的右上角，包含加强筋和 Brim（X,Y 单位为毫米，旋转角度为 0 度）。"
+
+msgid "Use finite X,Y coordinates and 0 degrees of rotation with --wipe-tower-top-right."
+msgstr "使用 --wipe-tower-top-right 时，请指定有效的 X,Y 坐标并将擦拭塔旋转角度设为 0 度。"
+
+msgid "CLI wipe tower position is outside the printable area."
+msgstr "命令行指定的擦拭塔位置超出可打印区域。"

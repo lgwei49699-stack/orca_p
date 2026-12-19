@@ -9,18 +9,22 @@
 #include <utility>
 #include <algorithm>
 
+#include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "WipeTower.hpp"
 namespace Slic3r
 {
 
+class DynamicPrintConfig;
 class WipeTowerWriter2;
 class PrintRegionConfig;
 
 class WipeTower2
 {
 public:
+    // Conservative body and brim extents relative to the unrotated body origin (mm).
+    static BoundingBoxf                    estimate_footprint(const DynamicPrintConfig& config, size_t extruders);
     static const std::string never_skip_tag() { return "_GCODE_WIPE_TOWER_NEVER_SKIP_TAG"; }
 	static std::pair<double, double> get_wipe_tower_cone_base(double width, double height, double depth, double angle_deg);
 	static std::vector<std::vector<float>> extract_wipe_volumes(const PrintConfig& config);
@@ -169,7 +173,8 @@ private:
 		SHAPE_REVERSED = -1
 	};
 
-    const float Width_To_Nozzle_Ratio = 1.25f; // desired line width (oval) in multiples of nozzle diameter - may not be actually neccessary to adjust
+    static constexpr float Width_To_Nozzle_Ratio =
+        1.25f; // desired line width (oval) in multiples of nozzle diameter - may not be actually neccessary to adjust
     const float WT_EPSILON            = 1e-3f;
     float filament_area() const {
         return m_filpar[0].filament_area; // all extruders are assumed to have the same filament diameter at this point

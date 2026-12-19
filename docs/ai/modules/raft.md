@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "raft",
-  "source_fingerprint": "sha256:df7874af560b1fa8141df12c37e0eec46c6687334d943c7225b66a59c366cdb5",
-  "reason": "2026-12-18 批量检测在分盘前返回，原有共享垫层开关的默认值、传递和独立占位行为保持不变。"
+  "source_fingerprint": "sha256:b1152f43ad2cace058324297eb0c932fb0b5cea235d86654fd05455f2e0b62dd",
+  "reason": "定位只改变塔的 XY，不合并层高或改动逐件筏层配置及共享策略。"
 }
 -->
 

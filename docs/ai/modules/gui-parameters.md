@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-parameters",
-  "source_fingerprint": "sha256:d1e9b2dd5a8e08285d039024f858fb49a0c0522e2903d137ef50d734ca6dacdd",
-  "reason": "2026-12-18 PrintConfig.cpp 中的批量进度报告开关属于 CLIMiscConfigDef。参数面板和对象覆盖均不注册该开关。"
+  "source_fingerprint": "sha256:d6dc5920d8bb0aab96f3790c4978f3aa138daff9412c481b3104494ee4623537",
+  "reason": "新参数属于 CLIMiscConfigDef，不进入 GUI 的工艺面板和对象覆盖。"
 }
 -->
 

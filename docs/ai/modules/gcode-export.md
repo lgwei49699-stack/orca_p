@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "gcode-export",
-  "source_fingerprint": "sha256:c869da0298c0c187d3b424e4533d07693a81fd09344d94bf3f355615086b2952",
-  "reason": "2026-12-18 批量结果独立写入模型报告，不创建 G-code。检查路径和普通切片的输出文件相互独立。"
+  "source_fingerprint": "sha256:d2445b11e59af49a51c73e4cffedfe42b85b6458847235053e8b939a2efbc074",
+  "reason": "启用外框定位时各盘 G-code 仅写一次已解析的塔身 XY，避免估算向量覆盖单盘值。"
 }
 -->
+
+## 指定外框的擦料塔
+
+使用 `--wipe-tower-top-right` 时，G-code 的 `wipe_tower_x`、`wipe_tower_y` 各写一条当前盘塔身原点。3MF 工程保存物理盘坐标向量，首层塔包围框采用已对齐的料线外沿。右上角参数本身不持久化。
 
 ## 职责与边界
 

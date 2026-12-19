@@ -9,7 +9,6 @@ from pathlib import Path
 import subprocess
 import struct
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 
 
 ISSUE_KEYS = {"boundary", "nonmanifold_edge", "nonmanifold_vertex", "self_intersection", "degenerate", "duplicate", "orientation"}
@@ -273,57 +272,29 @@ def check_batches(binary, fixtures, evidence, timeout, results):
 
     mixed = call("batch-mixed", [good, hole, invalid, hole], basic)
     items = mixed["model_checks"]
-    assert mixed["batch_size"] == mixed["next_index"] == len(items) == 4
-    assert mixed["batch_status"] == "completed_with_errors" and mixed["failed_count"] == 1
-    assert [item["model_index"] for item in items] == list(range(4))
+    assert set(mixed) == set(single) and len(items) == 4
     assert items[0]["repair_status"] == "not_needed" and items[0]["output_file"] is None
-    assert items[2]["return_code"] != 0 and items[2]["error_string"] and not items[2]["repair_committed"]
+    assert items[2]["repair_status"] == "unresolved" and items[2]["output_file"] is None
+    assert items[2]["issues"] is None and not items[2]["check_complete"]
     assert items[1]["output_file"] != items[3]["output_file"]
     for i in (1, 3):
         item = items[i]
-        assert item["return_code"] == 0 and item["before"]["mesh_status"] == "needs_repair"
-        assert item["mesh_status"] == "passed" and item["repair_status"] == "repaired"
+        assert {**item, "output_file": None} == {**reference, "output_file": None}
         path = Path(item["output_file"])
         assert path.parent.parent == evidence / "batch-mixed" / f"model-{i}"
         assert path.read_bytes() == Path(reference["output_file"]).read_bytes()
 
-    batch = [*basic, "--model-batch-report"]
-    complete = call("batch-complete", [good, hole, good, hole], batch)
-    assert complete["batch_status"] == "completed" and complete["next_index"] == len(complete["model_checks"]) == 4
+    complete = call("batch-complete", [good, hole, good, hole], basic)
     assert [item["repair_committed"] for item in complete["model_checks"]] == [False, True, False, True]
-    # Read the public path during repeated replacements. Once published, the
-    # last completed prefix must remain readable even if the next item fails.
-    directory = evidence / "batch-progress"
-    directory.mkdir()
-    path = directory / "result.json"
-    command = [str(binary), "--check-model", "--outputdir", str(directory),
-               "--datadir", str(directory / "data"), *batch, *([str(fixtures / good)] * 25)]
-    previous = 0
-    with (directory / "process.log").open("w") as log, ThreadPoolExecutor(max_workers=1) as executor:
-        run = executor.submit(subprocess.run, command, cwd=directory, stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
-        while not run.done():
-            try:
-                progress = json.loads(path.read_bytes())
-            except FileNotFoundError:
-                assert not previous, "published batch checkpoint disappeared"
-                continue
-            count = progress["next_index"]
-            assert previous <= count == len(progress["model_checks"]) <= 25
-            assert progress["batch_status"] == ("completed" if count == 25 else "processing")
-            previous = count
-        assert run.result().returncode == 0
-    final = json.loads(path.read_bytes())
-    assert final["batch_status"] == "completed" and final["next_index"] == 25
-    assert [item["model_index"] for item in final["model_checks"]] == list(range(25))
-    results.append({"case": "batch-progress", "exit_code": 0})
-
-    last = call("batch-one", [hole], batch)
-    assert last["batch_status"] == "completed" and last["model_checks"][0]["repair_committed"]
-    inspect = call("batch-full-check", [good, "01-missing-top.obj"])
-    assert [item["mesh_status"] for item in inspect["model_checks"]] == ["passed", "needs_repair"]
-    assert all(not item["repair_committed"] for item in inspect["model_checks"])
+    assert not list((evidence / "batch-complete").glob("result.json.tmp-*"))
+    many = call("batch-many", [good] * 25, basic)
+    assert many["model_checks"] == [items[0]] * 25
+    inspect = call("batch-full-check", [good, invalid, "01-missing-top.obj", good])
+    assert [item["mesh_status"] for item in inspect["model_checks"]] == ["passed", "unknown", "needs_repair", "passed"]
+    assert inspect["model_checks"][1]["issues"] is None
+    assert inspect["model_checks"][2]["issues"]["boundary"]["count"] == 4
+    assert inspect["model_checks"][3] == call("single-full-check", [good])["model_checks"][0]
     call("batch-reject-stage", [good, hole], ["--model-stage-report"], False)
-    call("batch-reject-single-stage", [hole], ["--model-batch-report", "--model-stage-report"], False)
     call("batch-reject-slice", [good, hole], ["--slice", "0"], False)
 
 

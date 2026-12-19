@@ -3,10 +3,16 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:7161be08a7772c9c0bb122908d159b0a60868f9dce9bf63fa8ef7a4ed4b76524",
-  "reason": "2026-12-18 批量检测在分盘前返回。进度报告改由同目录一次重命名替换，保留原有单件字段和分盘垫层共享传参。"
+  "source_fingerprint": "sha256:b11121c26b1f6f2adf2e4806aa5bae530cc5413c9cee8208c1c2a8099994232b",
+  "reason": "新增外框右上角参数，只在显式指定时启用，保留 37 的多文件模型检查协议及原坐标语义。"
 }
 -->
+
+## 擦料塔外框右上角
+
+`--wipe-tower-top-right 178,178` 以每盘局部毫米指定塔脚最右、最后的两条边。塔 Brim、加强筋及料线半宽已包含在内。只支持旋转角 0°。该选项优先于工程和 CLI 的塔身 XY，不自动开启塔。`--ignore-wipe-tower` 优先。未传新选项时沿用原定位方式。自动摆盘和独立切片要使用相同的参数和耗材绑定。
+
+仅导出 3MF 时保存估算的塔身左前角，切片后保存实测反推的左前角。未把新参数写入预设或工程。塔脚越界或落入设备禁区报 `-2`，切片后的模型冲突沿用 `-101`。[用法与验证](../validation/2026-12-20-ep7-wipe-tower.md)
 
 ## 分盘时预留独立垫层空间
 
@@ -18,13 +24,12 @@
 
 ```sh
 orca-slicer --check-model --model-inspection-mode basic --repair-model cgal \
-  --model-batch-report --outputdir out a.stl b.stl
+  --outputdir out a.stl b.stl
 ```
 
-传多个文件或启用 `--model-batch-report` 时，读取 `result.json` 的 `batch_size`、`batch_status`、`next_index`、`failed_count` 和 `model_checks`。单文件启用该开关也使用批量结构。每项的 `model_index` 是本次进程中从 0 开始的位置。成功交付批量报告时进程退出码为 0，逐件核对 `return_code` 和 `repair_status`。
-
-- `completed` 表示各项执行完成。若有单件执行失败，返回 `completed_with_errors`，错误记录没有可用产物。
-- 启用 `--model-batch-report` 后，每件结束后在同目录写入临时文件，再以一次重命名替换进度报告。中途的 `processing` 记录已完成的前缀，供异常恢复使用。正常退出时报告覆盖全部输入。
+- 不加 `--repair-model cgal` 时仅做检查。独立完整检查可用 `orca-slicer --check-model --outputdir out a.stl b.stl`。
+- 单文件与多文件共用 `result.json` 根字段 `return_code`、`error_string` 及 `model_checks`。按文件位置读取第 i 项，重复路径也各占一项。进程退出码 0 表示交付了报告。基础修复结合 `repair_status`、`repair_committed` 与 `output_file` 判断是否采用产物。
+- 多文件逐件写入同一个 `result.json.tmp-*`，完成后重命名为 `result.json`。服务端只在进程异常退出后才从本次新建目录的唯一临时文件提取完整条目。遇到不完整项就停止读取。
 - 批量模式拒绝切片变换、`--model-stage-report` 和 `--model-reference`。阶段报告仍要求单个输入。
 
 [本次验证](../validation/2026-12-17-multi-model-repair.md)

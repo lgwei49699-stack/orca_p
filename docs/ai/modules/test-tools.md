@@ -3,12 +3,16 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:6fe25590f98e3a2d6258fe5125ffcdd3ecdae123b6fceadd86158430e8d384a1",
-  "reason": "2026-12-18 增加 25 件批量处理期间读取进度的回归，在 Linux AppImage 解包后执行模型检查脚本。"
+  "source_fingerprint": "sha256:38bf31a57609841a72c84dab7d3ee5ac546d4781bba045e1b7596284c6a7aa77",
+  "reason": "扩充按来源分盘脚本和排盘单测，覆盖塔脚定位、工程和 G-code 坐标以及失败分支。"
 }
 -->
 
-Linux AppImage 解包并移除构建 SDK 的访问后，运行 `scripts/test_cli_model_check.py`，覆盖单件和批量模型检查与修复，包括 25 件输入期间连续读取进度报告。证据随现有 MeshLib 验证文件上传。见[合并验证](../validation/2026-12-17-multi-model-repair.md)。
+## 擦料塔回归
+
+`test_cli_source_group_arrange.py` 的 `verify_wipe_tower_positions` 使用 EP7 数据生成缩小平台，检查单色、按色多盘、矩形及 Rib、低层高、坐标覆盖、越界和碰撞。运行示例见[验证记录](../validation/2026-12-20-ep7-wipe-tower.md)。
+
+Linux AppImage 解包并移除构建 SDK 的访问后，运行 `scripts/test_cli_model_check.py`，覆盖单件和批量模型检查与修复，包括 25 件输入的顺序、损坏件隔离及重复文件的独立输出。证据随现有 MeshLib 验证文件上传。见[合并验证](../validation/2026-12-17-multi-model-repair.md)。
 
 `scripts/test_cli_source_group_arrange.py` 接受当前 CLI 以及 `--machine`、`--process`、`--filament` 三份已解析配置。它在隔离目录生成合成组件，检查真实切片、3MF 对象归属、纯 JSON 模式中的超大件插盘顺序及后续组件回填、组间回退、耗材槽位、擦料塔重新试摆及参数冲突。 [来源组验证](../validation/2026-11-10-cli-source-group-arrangement.md)
 

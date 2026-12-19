@@ -228,10 +228,10 @@ void require_completed_evidence(ModelCheckWorkflowReport& report)
 
 } // namespace
 
-static json model_check_summary(const json& check)
+json model_check_summary(const json& check)
 {
-    const json no_inspection = nullptr;
-    const json no_repair     = json::object();
+    const json  no_inspection = nullptr;
+    const json  no_repair     = json::object();
     const auto& inspection    = check.contains("inspection") ? check.at("inspection") : no_inspection;
     const auto& advanced      = check.contains("advanced_repair") ? check.at("advanced_repair") : no_repair;
     json        summary       = {{"schema_version", 4},
@@ -250,23 +250,6 @@ static json model_check_summary(const json& check)
         summary["output_file"]      = check.value("app_output_file", json(nullptr));
     }
     return summary;
-}
-
-json model_check_batch_item(const ModelCheckWorkflowReport& report, std::size_t index)
-{
-    const auto& check        = report.check;
-    const auto& before       = check.at("before_advanced");
-    json        item         = model_check_summary(check);
-    item["model_index"]      = index;
-    item["return_code"]      = 0;
-    item["error_string"]     = "";
-    item["repair_committed"] = report.repair.committed;
-    item["output_file"]      = check.contains("final_output_files") ? check.at("working_model") : json(nullptr);
-    item["before"]           = {{"mesh_status", before.at("mesh_status")},
-                                {"check_complete", before.at("check_complete")},
-                                {"next_action", before.at("next_action")},
-                                {"issues", business_issue_counts(before)}};
-    return item;
 }
 
 json model_check_business_result(const json& checks, int return_code, const std::string& error)

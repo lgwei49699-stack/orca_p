@@ -8301,6 +8301,13 @@ CLIMiscConfigDef::CLIMiscConfigDef()
 {
     ConfigOptionDef* def;
 
+    def             = this->add("wipe_tower_top_right", coPoint);
+    def->label      = L("Wipe tower top-right corner");
+    def->tooltip    = L("Set the top-right corner of the wipe tower including ribs and brim on each plate (X,Y in mm, 0 degrees).");
+    def->cli        = "wipe-tower-top-right";
+    def->cli_params = "X,Y";
+    def->set_default_value(new ConfigOptionPoint());
+
     /*def = this->add("ignore_nonexistent_config", coBool);
     def->label = L("Ignore non-existent config files");
     def->tooltip = L("Do not fail if a file supplied to --load does not exist.");
@@ -8562,12 +8569,6 @@ CLIMiscConfigDef::CLIMiscConfigDef()
     def->tooltip = L("With --check-model, basic uses the native open-edge repair check; full keeps all diagnostics.");
     def->cli     = "model-inspection-mode";
     def->set_default_value(new ConfigOptionString("full"));
-
-    def          = this->add("model_batch_report", coBool);
-    def->label   = L("Model batch report");
-    def->tooltip = L("With --check-model, write progress after each input and use the batch report format even for one file.");
-    def->cli     = "model-batch-report";
-    def->set_default_value(new ConfigOptionBool(false));
 
     def          = this->add("model_stage_report", coBool);
     def->label   = L("Export model stage report");

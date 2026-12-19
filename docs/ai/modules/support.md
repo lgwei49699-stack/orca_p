@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:b9c623152637e6691cc595c1103cd3a369ad0575c8d22959a4f18d25e42d4e72",
-  "reason": "2026-12-18 批量报告仅用于独立检查，普通与树状支撑的参数、生成逻辑和默认值未变。"
+  "source_fingerprint": "sha256:d49c24242e3929a120cc06a6e692dbe7aec01e544e9955698e355a2e30632f10",
+  "reason": "外框检查读取支撑 Brim，支撑生成和支撑用料策略不变。"
 }
 -->
 

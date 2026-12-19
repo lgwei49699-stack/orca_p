@@ -3,10 +3,16 @@
 <!-- module-review
 {
   "id": "arrangement",
-  "source_fingerprint": "sha256:00a4d0cfee714c7135a97f5b3f7a5bbdb7825fe6d2e6b43183fa76d50d4dcc40",
-  "reason": "2026-12-18 多文件检测在加载排盘参数前直接返回，拒绝变换和分组选项。来源分组、盘号和间距保持原行为。"
+  "source_fingerprint": "sha256:c5eeafb1e2f7b38257eee422ef07dde7a4aefba77687140f4c861bdf3a469ee5",
+  "reason": "复核逐盘用料试摆及禁区，按同一外框定位，未指定时保留原自动摆放。"
 }
 -->
+
+## 按擦料塔外框排布
+
+指定 `--wipe-tower-top-right X,Y` 时，单盘、指定盘和组装分盘读取选中模型的耗材集合，多盘、按色和按来源分盘沿用每轮试摆得到的实际用料集合。需要塔时在盘内向左、向前预留矩形，按原排布间距避让。模型在分盘后换耗材时，应按新的用料确认布局。仅有 STL 且未绑定耗材时，无法推断之后指定的颜色。
+
+预留调用 [WipeTower2::estimate_footprint](../../../src/libslic3r/GCode/WipeTower2.cpp)，按清理量、喷嘴、层高和耗材数估计整行数。Rib 与塔 Brim 按保守边距计入。针对 0°、关闭塔内冲刷和尖端成型的配置验证。真实换料体积与稀疏层需要切片才能确定。[实测](../validation/2026-12-20-ep7-wipe-tower.md)
 
 ## CLI 来源组顺序试摆
 

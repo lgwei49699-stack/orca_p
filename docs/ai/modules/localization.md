@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:aeb68954e6012abdff19e0995ecc1a674286baf58771d7277f8c2d5ae79be576",
-  "reason": "2026-12-18 核对模型批量处理报告、检查帮助和分盘共享垫层开关各自的英文与简中译文。"
+  "source_fingerprint": "sha256:e31eceac1556f2a7033be1afd1658fa87e7b0481f28f2b8ff0c7c83ef4220034",
+  "reason": "已核对右上角坐标、零旋转要求及越界消息的中英文翻译。"
 }
 -->
+
+## 擦料塔位置说明
+
+`--wipe-tower-top-right` 的帮助和报错使用英文原文和简中翻译。两端均说明盘内 X,Y 毫米、0° 及塔脚已含 Brim 和加强筋。
 
 新增网格成本提示与导出完整性错误的简体中文翻译，英文原文及翻译内容已静态复核；本轮 BODY/dragon GUI 使用英文，历史中文验证另见记录。 [本轮验证](../validation/2026-10-31-cgal-621-upgrade.md)
 

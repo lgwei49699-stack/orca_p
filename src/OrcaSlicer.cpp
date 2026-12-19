@@ -25,6 +25,7 @@
 #include <math.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #if defined(__linux__) || defined(__LINUX__) || defined(__APPLE__)
 
@@ -53,6 +54,7 @@
 
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Config.hpp"
+#include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/I18N.hpp"
 #include "libslic3r/GCode/PostProcessor.hpp"
@@ -118,6 +120,22 @@ using namespace Slic3r;
 }error_message;*/
 
 #define MAX_CLONEABLE_SIZE 512
+
+// Model instances and generated brims are in world coordinates, unlike the plate-local anchor.
+static bool cli_tower_conflicts(const Print& print, Polygon tower)
+{
+    const auto origin = print.get_plate_origin();
+    tower.translate(scale_(origin.x()), scale_(origin.y()));
+    for (const PrintObject* object : print.objects())
+        for (const PrintInstance& instance : object->instances())
+            if (!intersection(tower, object->model_object()->convex_hull_2d(instance.model_instance->get_matrix())).empty())
+                return true;
+    for (const auto* brims : {&print.get_brimMap(), &print.get_supportBrimMap()})
+        for (const auto& item : *brims)
+            if (!intersection(item.second.polygons_covered_by_width(), Polygons{tower}).empty())
+                return true;
+    return false;
+}
 
 static bool cli_variable_layer_height_profiles_equal(const std::vector<coordf_t> &lhs, const std::vector<coordf_t> &rhs)
 {
@@ -568,7 +586,7 @@ static void remove_cli_result_file(const boost::filesystem::path& path)
     boost::filesystem::remove(path, ignored);
 }
 
-static bool write_cli_result_atomically(const boost::filesystem::path& result_path, const std::string& contents)
+template<class Writer> static bool stream_cli_result_atomically(const boost::filesystem::path& result_path, Writer write)
 {
     if (!is_replaceable_cli_result(result_path))
         return false;
@@ -588,7 +606,7 @@ static bool write_cli_result_atomically(const boost::filesystem::path& result_pa
         boost::nowide::cerr << "Failed opening CLI result file " << result_path.string() << std::endl;
         return false;
     }
-    result_stream << contents;
+    write(result_stream);
     result_stream.flush();
     bool write_succeeded = result_stream.good();
     result_stream.close();
@@ -607,8 +625,6 @@ static bool write_cli_result_atomically(const boost::filesystem::path& result_pa
         return false;
     }
 
-    // Install in one same-directory rename. Moving the old file aside first
-    // leaves no checkpoint if the process is stopped between the two renames.
     boost::system::error_code install_error;
     boost::filesystem::rename(temporary, result_path, install_error);
     if (install_error) {
@@ -619,53 +635,55 @@ static bool write_cli_result_atomically(const boost::filesystem::path& result_pa
     return true;
 }
 
-// Each call owns one import, repair transaction and export. Never retain a
-// Model or a detailed diagnostic tree in the batch, even for duplicate paths.
-static json check_batch_input(const ModelCheckWorkflowOptions& options, size_t index)
+static bool write_cli_result_atomically(const boost::filesystem::path& path, const std::string& contents)
+{
+    return stream_cli_result_atomically(path, [&](auto& out) { out << contents; });
+}
+
+static json check_batch_input(const ModelCheckWorkflowOptions& options)
 {
     ModelCheckWorkflowReport report;
     try {
         run_model_check_workflow(options, report);
-        return model_check_batch_item(report, index);
     } catch (const std::bad_alloc&) {
         throw;
-    } catch (const std::exception& error) {
-        return {{"model_index", index},         {"return_code", report.repair_attempted ? CLI_MODEL_REPAIR_ERROR : CLI_MODEL_CHECK_ERROR},
-                {"error_string", error.what()}, {"failure_kind", report.failure_kind},
-                {"repair_committed", false},    {"output_file", nullptr}};
+    } catch (const std::exception&) {
+        // Keep the input slot. Missing observations must never be interpreted as a healthy model.
+        json item = model_check_summary(json::object());
+        if (options.advanced_repair) {
+            item["repair_status"]    = "unresolved";
+            item["repair_committed"] = false;
+            item["output_file"]      = nullptr;
+        }
+        return item;
     }
+    json item = model_check_summary(report.check);
+    if (!item.contains("output_file") && report.check.contains("final_output_files")) {
+        item["repair_committed"] = report.repair.committed;
+        item["output_file"]      = report.check.at("working_model");
+    }
+    return item;
 }
 
-static int run_model_check_batch(ModelCheckWorkflowOptions options, const std::vector<std::string>& inputs, bool checkpoint)
+static int run_model_check_batch(ModelCheckWorkflowOptions options, const std::vector<std::string>& inputs)
 {
     namespace fs          = boost::filesystem;
     const fs::path output = fs::absolute(options.output_directory.empty() ? "." : options.output_directory);
     fs::create_directories(output);
-    json   result   = {{"return_code", CLI_SUCCESS}, {"error_string", ""}, {"batch_size", inputs.size()}, {"model_checks", json::array()}};
-    size_t failures = 0;
-    for (size_t i = 0; i < inputs.size(); ++i) {
-        options.input_file       = fs::absolute(inputs[i]).string();
-        options.output_directory = (output / ("model-" + std::to_string(i))).string();
-        json item                = check_batch_input(options, i);
-        if (item.at("return_code") != CLI_SUCCESS)
-            ++failures;
-        result["model_checks"].push_back(std::move(item));
-
-        // Checkpoints are for crash recovery only. All inputs share this process.
-        const bool done = i + 1 == inputs.size();
-        if (!done && !checkpoint)
-            continue;
-        result["next_index"]   = i + 1;
-        result["failed_count"] = failures;
-        if (done)
-            result["batch_status"] = failures ? "completed_with_errors" : "completed";
-        else
-            result["batch_status"] = "processing";
-        if (!write_cli_result_atomically(output / "result.json", result.dump(2) + "\n"))
-            return CLI_RESULT_WRITE_ERROR;
-    }
-    // Successful delivery of a batch is independent of individual model errors.
-    return CLI_SUCCESS;
+    // A completed entry is flushed before the next import. The service can read complete objects
+    // from the private temporary file after a process interruption, without rewriting the prefix.
+    const bool written = stream_cli_result_atomically(output / "result.json", [&](auto& out) {
+        out << R"({"return_code":0,"error_string":"","model_checks":[)";
+        for (size_t i = 0; i < inputs.size() && out; ++i) {
+            options.input_file       = fs::absolute(inputs[i]).string();
+            options.output_directory = (output / ("model-" + std::to_string(i))).string();
+            if (i != 0)
+                out << ',';
+            out << check_batch_input(options).dump() << std::endl;
+        }
+        out << "]}\n";
+    });
+    return written ? CLI_SUCCESS : CLI_RESULT_WRITE_ERROR;
 }
 
 bool record_exit_reson(std::string                        outputdir,
@@ -1727,10 +1745,10 @@ int CLI::run(int argc, char **argv)
     std::map<size_t, size_t>      input_by_source_object;
     std::vector<CLIArrangeSource> arrange_sources(use_source_groups ? m_input_files.size() : 0);
     std::string                   source_group_error;
+    const auto                    specified = [&](const std::string& key) {
+        return std::find(m_requested_options.begin(), m_requested_options.end(), key) != m_requested_options.end();
+    };
     if (use_source_groups) {
-        const auto specified = [&](const std::string& key) {
-            return std::find(m_requested_options.begin(), m_requested_options.end(), key) != m_requested_options.end();
-        };
         if ((arrange_by_source_group && m_config.opt_bool("arrange_by_color")) || m_config.opt_bool("split_by_color") ||
             has_explicit_arrange_group)
             source_group_error =
@@ -1778,7 +1796,6 @@ int CLI::run(int argc, char **argv)
     const bool stage_options_requested   = std::any_of(m_requested_options.begin(), m_requested_options.end(), [](const auto& key) {
         return key == "model_stage_report" || key == "model_reference";
     });
-    const bool batch_report              = m_config.opt_bool("model_batch_report");
     if (std::find(m_actions.begin(), m_actions.end(), "check_model") != m_actions.end()) {
         ModelCheckWorkflowReport check_report;
         int                      code = CLI_SUCCESS;
@@ -1802,14 +1819,13 @@ int CLI::run(int argc, char **argv)
                                                         "reconstruction_timeout",
                                                         "model_stage_report",
                                                         "model_reference",
-                                                        "model_batch_report",
                                                         "model_inspection_mode"};
             for (const auto& key : m_requested_options)
                 if (allowed_options.count(key) == 0)
                     throw std::invalid_argument("--check-model does not accept this slicing/transform option: " + key);
             if (m_input_files.empty() || !m_transforms.empty())
                 throw std::invalid_argument("--check-model requires untransformed STL or OBJ inputs.");
-            const bool batch = batch_report || m_input_files.size() > 1;
+            const bool batch = m_input_files.size() > 1;
             if (batch && stage_options_requested)
                 throw std::invalid_argument("Stage reports and reference files require a single model outside batch mode.");
             if (std::any_of(m_model_cli_specs.begin(), m_model_cli_specs.end(), [](const ModelCliSpec& spec) {
@@ -1846,10 +1862,9 @@ int CLI::run(int argc, char **argv)
             if (batch) {
                 if (options.inspection_mode != "full" && options.inspection_mode != "basic")
                     throw std::invalid_argument("Model inspection mode must be basic or full.");
-                // A failure while appending or serializing a checkpoint must
-                // never replace earlier progress with a single-model report.
+                // Keep a partial batch separate from the single-file error path.
                 try {
-                    return run_model_check_batch(options, m_input_files, batch_report);
+                    return run_model_check_batch(options, m_input_files);
                 } catch (const std::bad_alloc&) {
                     return CLI_OUT_OF_MEMORY;
                 } catch (const std::exception& error) {
@@ -1912,10 +1927,8 @@ int CLI::run(int argc, char **argv)
         return code;
     }
     sliced_info.cgal_repair_requested     = cgal_repair_requested;
-    if (batch_report ||
-        std::find(m_requested_options.begin(), m_requested_options.end(), "model_inspection_mode") != m_requested_options.end()) {
-        const std::string message = batch_report ? "--model-batch-report requires --check-model." :
-                                                   "--model-inspection-mode requires --check-model.";
+    if (std::find(m_requested_options.begin(), m_requested_options.end(), "model_inspection_mode") != m_requested_options.end()) {
+        const std::string message = "--model-inspection-mode requires --check-model.";
         boost::nowide::cerr << message << std::endl;
         record_exit_reson(outfile_dir, CLI_INVALID_PARAMS, 0, message, sliced_info);
         return CLI_INVALID_PARAMS;
@@ -2234,6 +2247,8 @@ int CLI::run(int argc, char **argv)
 
     const bool arrange_raft_sharing = m_config.opt_bool("arrange_raft_sharing");
     const bool ignore_wipe_tower = m_config.opt_bool("ignore_wipe_tower");
+    const bool  fixed_tower                              = specified("wipe_tower_top_right") && !ignore_wipe_tower;
+    const Vec2d tower_corner                             = m_config.option<ConfigOptionPoint>("wipe_tower_top_right")->value;
     bool cli_arrange_wipe_tower_positions_updated = false;
 
     bool force_machine = false;
@@ -4875,6 +4890,14 @@ int CLI::run(int argc, char **argv)
         m_print_config.apply(sla_print_config, true);*/
     }
 
+    if (fixed_tower &&
+        (!tower_corner.allFinite() || tower_corner.cwiseAbs().maxCoeff() >= unscaled(std::numeric_limits<coord_t>::max()) / 2 ||
+         m_print_config.opt_float("wipe_tower_rotation_angle") != 0.)) {
+        const std::string reason = L("Use finite X,Y coordinates and 0 degrees of rotation with --wipe-tower-top-right.");
+        boost::nowide::cerr << reason << std::endl;
+        record_exit_reson(outfile_dir, CLI_INVALID_PARAMS, 0, reason, sliced_info);
+        flush_and_exit(CLI_INVALID_PARAMS);
+    }
     // Apply this after all process settings have been merged so the CLI flag
     // always wins without modifying the source JSON files. Disabling the tower
     // for both arranging and slicing avoids producing G-code whose tower could
@@ -5078,7 +5101,9 @@ int CLI::run(int argc, char **argv)
                 %(plate_index+1) %start.x() % start.y() % start.z() %end.x() % end.y() % end.z();
     };
 
-    auto translate_models = [translate_old, shrink_to_new_bed, old_printable_width, old_printable_depth, old_printable_height, current_printable_width, current_printable_depth, current_printable_height, current_exclude_area, &plate_obj_size_infos] (Slic3r::GUI::PartPlateList& plate_list, DynamicPrintConfig& print_config) {
+    auto translate_models = [translate_old, shrink_to_new_bed, old_printable_width, old_printable_depth, old_printable_height,
+                             current_printable_width, current_printable_depth, current_printable_height, current_exclude_area,
+                             &plate_obj_size_infos, fixed_tower](Slic3r::GUI::PartPlateList& plate_list, DynamicPrintConfig& print_config) {
         //BBS: translate old 3mf to correct positions
         if (translate_old) {
             //translate the objects
@@ -5100,7 +5125,7 @@ int CLI::run(int argc, char **argv)
             int plate_count = plate_list.get_plate_count();
             ConfigOptionFloats *wipe_x_option = nullptr, *wipe_y_option = nullptr;
             Vec3d wipe_offset;
-            if (print_config.has("wipe_tower_x")) {
+            if (!fixed_tower && print_config.has("wipe_tower_x")) {
                 wipe_x_option = dynamic_cast<ConfigOptionFloats *>(print_config.option("wipe_tower_x"));
                 wipe_y_option = dynamic_cast<ConfigOptionFloats *>(print_config.option("wipe_tower_y"));
             }
@@ -5133,7 +5158,7 @@ int CLI::run(int argc, char **argv)
                 else {
                     //center the object
                     Vec3d new_center_offset { ((double)current_printable_width + exclude_width)/2, ((double)current_printable_depth + exclude_depth)/2, 0};
-                    BoundingBoxf3& bbox = plate_obj_size_infos[index].obj_bbox;
+                    const BoundingBoxf3 bbox = fixed_tower ? cur_plate->get_objects_bounding_box() : plate_obj_size_infos[index].obj_bbox;
                     Vec3d size = bbox.size();
                     if (size.x() > (current_printable_width - exclude_width))
                         new_center_offset(0) = ((double)current_printable_width)/2;
@@ -5945,6 +5970,48 @@ int CLI::run(int argc, char **argv)
         }
     }
 
+    // Each trial bed uses the same local outer corner, even before its physical plate exists.
+    ArrangePolygons tower_exclusions;
+    if (fixed_tower)
+        partplate_list.preprocess_exclude_areas(tower_exclusions, 1);
+    const auto check_tower_bounds = [&](const Polygon& footprint, int bed) {
+        if (!footprint.empty() && diff(footprint, Polygon(get_bed_shape(m_print_config))).empty() &&
+            std::none_of(tower_exclusions.begin(), tower_exclusions.end(),
+                         [&](const ArrangePolygon& area) { return !intersection(footprint, area.poly.contour).empty(); }))
+            return true;
+        const std::string reason = L("CLI wipe tower position is outside the printable area.");
+        boost::nowide::cerr << reason << std::endl;
+        record_exit_reson(outfile_dir, CLI_INVALID_PARAMS, bed + 1, reason, sliced_info);
+        return false;
+    };
+    const auto selected_extruder_count = [](const ArrangePolygons& items) {
+        std::set<int> extruders;
+        for (const auto& item : items)
+            extruders.insert(item.extrude_ids.begin(), item.extrude_ids.end());
+        return static_cast<int>(extruders.size());
+    };
+    const auto planned_tower = [&](size_t extruders, Vec2d* body = nullptr) {
+        auto bounds = WipeTower2::estimate_footprint(m_print_config, extruders);
+        if (!bounds.defined)
+            return Polygon();
+        const Vec2d origin = tower_corner - bounds.max;
+        if (body)
+            *body = origin;
+        bounds.translate(origin);
+        return scaled(bounds).polygon();
+    };
+    const auto reserve_fixed_tower = [&](ArrangePolygons& target, int bed, int logical_bed, size_t extruders) {
+        ArrangePolygon tower;
+        tower.bed_idx        = logical_bed;
+        tower.name           = "WipeTower";
+        tower.is_virt_object = tower.is_wipe_tower = true;
+        tower.poly.contour                         = planned_tower(extruders);
+        if (!check_tower_bounds(tower.poly.contour, bed))
+            return false;
+        target.emplace_back(std::move(tower));
+        return true;
+    };
+
     if (!assemble_plate_info_list.empty())
     {
         //need to arrange for assemble cases
@@ -6003,8 +6070,10 @@ int CLI::run(int argc, char **argv)
                 BOOST_LOG_TRIVIAL(info) << "CLI assemble arrange: need_wipe_tower=" << assemble_needs_wipe_tower
                                         << ", reason=" << assemble_wipe_tower_reason;
 
-                if (assemble_needs_wipe_tower)
-                {
+                if (assemble_needs_wipe_tower && fixed_tower) {
+                    if (!reserve_fixed_tower(unselected, i, 0, selected_extruder_count(selected)))
+                        flush_and_exit(CLI_INVALID_PARAMS);
+                } else if (assemble_needs_wipe_tower) {
                     //prepare the wipe tower
                     int plate_count = partplate_list.get_plate_count();
 
@@ -6282,14 +6351,13 @@ int CLI::run(int argc, char **argv)
                     // assignment. Keep the historical pre-reservation for the
                     // explicit single-plate mode, whose overflow semantics are
                     // intentionally different from normal multi-plate output.
-                    if (need_wipe_tower && force_single_plate)
-                    {
+                    if (need_wipe_tower && force_single_plate && fixed_tower) {
+                        if (!reserve_fixed_tower(unselected, 0, 0, selected_extruder_count(selected)))
+                            flush_and_exit(CLI_INVALID_PARAMS);
+                    } else if (need_wipe_tower && force_single_plate) {
                         //prepare the wipe tower
                         int plate_count = partplate_list.get_plate_count();
-                        std::set<int> arranged_extruders;
-                        for (const ArrangePolygon &item : selected)
-                            arranged_extruders.insert(item.extrude_ids.begin(), item.extrude_ids.end());
-                        const int extruder_size = static_cast<int>(arranged_extruders.size());
+                        const int extruder_size = selected_extruder_count(selected);
 
                         auto printer_structure_opt = m_print_config.option<ConfigOptionEnum<PrinterStructure>>("printer_structure");
                         const float tower_brim_width      = m_print_config.option<ConfigOptionFloat>("prime_tower_brim_width", true)->value;
@@ -6334,8 +6402,7 @@ int CLI::run(int argc, char **argv)
                             wipe_tower_ap.bed_idx = bedid;
                             unselected.emplace_back(wipe_tower_ap);
                         }
-                    }
-                    else if (need_wipe_tower) {
+                    } else if (need_wipe_tower) {
                         BOOST_LOG_TRIVIAL(info) << "CLI arrange: defer wipe tower reservation until per-bed assignment is known";
                     }
                 }
@@ -6386,7 +6453,12 @@ int CLI::run(int argc, char **argv)
                     BOOST_LOG_TRIVIAL(info) << "CLI current-plate arrange: need_wipe_tower=" << current_plate_needs_wipe_tower
                                             << ", reason=" << current_plate_wipe_tower_reason;
 
-                    if (m_print_config.has("wipe_tower_x") && current_plate_needs_wipe_tower) {
+                    if (current_plate_needs_wipe_tower && fixed_tower) {
+                        // Use the current selection, not stale slice metadata from the source 3MF.
+                        if (!reserve_fixed_tower(unselected, plate_to_slice - 1, 0, selected_extruder_count(selected)))
+                            flush_and_exit(CLI_INVALID_PARAMS);
+                        ++unselected.back().priority;
+                    } else if (m_print_config.has("wipe_tower_x") && current_plate_needs_wipe_tower) {
                         float x;
                         float y;
                         if (duplicate_count > 0) {
@@ -6406,7 +6478,9 @@ int CLI::run(int argc, char **argv)
                         float w = dynamic_cast<const ConfigOptionFloat *>(m_print_config.option("prime_tower_width"))->value;
                         float a = dynamic_cast<const ConfigOptionFloat *>(m_print_config.option("wipe_tower_rotation_angle"))->value;
                         float v = dynamic_cast<const ConfigOptionFloat *>(m_print_config.option("prime_volume"))->value;
-                        unsigned int filaments_cnt = plate_data_src[plate_to_slice-1]->slice_filaments_info.size();
+                        unsigned int filaments_cnt = plate_to_slice > 0 && size_t(plate_to_slice) <= plate_data_src.size() ?
+                                                         plate_data_src[plate_to_slice - 1]->slice_filaments_info.size() :
+                                                         0;
                         if ((filaments_cnt == 0) || need_skip)
                         {
                             // slice filaments info invalid
@@ -6576,7 +6650,7 @@ int CLI::run(int argc, char **argv)
                 if (duplicate_count == 0 && plate_to_slice == 0 && !force_single_plate) {
                     auto append_cli_wipe_towers = [&](ArrangePolygons &target, const ArrangeWipeTowerPlan &plan) {
                         if (plan.empty())
-                            return;
+                            return true;
 
                         const int plate_count = partplate_list.get_plate_count();
                         auto printer_structure_opt =
@@ -6621,6 +6695,11 @@ int CLI::run(int argc, char **argv)
                             const int physical_bed = physical_bed_for_logical_bed(logical_bed);
                             const int plate_index_valid = std::min(physical_bed, plate_count - 1);
                             Slic3r::GUI::PartPlate *tower_plate = partplate_list.get_plate(plate_index_valid);
+                            if (fixed_tower) {
+                                if (!reserve_fixed_tower(target, physical_bed, logical_bed, extruder_ids.size()))
+                                    return false;
+                                continue;
+                            }
                             const Vec3d tower_size = tower_plate->estimate_wipe_tower_size(
                                 m_print_config,
                                 tower_width,
@@ -6659,6 +6738,7 @@ int CLI::run(int argc, char **argv)
                                                     << ", extruders " << extruder_ids.size()
                                                     << ", x=" << x << ", y=" << y;
                         }
+                        return true;
                     };
 
                     ArrangeWipeTowerPlan tower_plan =
@@ -6669,7 +6749,8 @@ int CLI::run(int argc, char **argv)
                     for (size_t pass = 0; !tower_plan_stable && pass < MAX_TOWER_PLAN_PASSES; ++pass) {
                         selected = selected_without_wipe_towers;
                         unselected = unselected_without_wipe_towers;
-                        append_cli_wipe_towers(unselected, tower_plan);
+                        if (!append_cli_wipe_towers(unselected, tower_plan))
+                            flush_and_exit(CLI_INVALID_PARAMS);
                         arrangement::update_unselected_items_inflation(unselected, &m_print_config, arrange_cfg);
                         if (!arrange_selected())
                             flush_and_exit(CLI_OBJECT_ARRANGE_FAILED);
@@ -6711,7 +6792,8 @@ int CLI::run(int argc, char **argv)
 
                         selected = selected_without_wipe_towers;
                         unselected = unselected_without_wipe_towers;
-                        append_cli_wipe_towers(unselected, legacy_fallback_plan);
+                        if (!append_cli_wipe_towers(unselected, legacy_fallback_plan))
+                            flush_and_exit(CLI_INVALID_PARAMS);
                         arrangement::update_unselected_items_inflation(unselected, &m_print_config, arrange_cfg);
                         if (!arrange_selected())
                             flush_and_exit(CLI_OBJECT_ARRANGE_FAILED);
@@ -7023,6 +7105,29 @@ int CLI::run(int argc, char **argv)
                 for (size_t instance_index = 0; instance_index < model.objects[object_index]->instances.size(); ++instance_index)
                     if (!plate->contain_instance(object_index, instance_index))
                         plate->add_instance(object_index, instance_index, false);
+        }
+    }
+
+    if (fixed_tower && m_print_config.opt_bool("enable_prime_tower")) {
+        // Preserve other plates when slicing a subset. Only unsliced projects need
+        // a provisional body origin. Slicing calculates it from the actual paths.
+        const int count = partplate_list.get_plate_count();
+        for (const char* axis : {"wipe_tower_x", "wipe_tower_y"})
+            m_print_config.option<ConfigOptionFloats>(axis, true)->resize(count);
+        if (!slicing_requested && specified("export_3mf")) {
+            for (int bed = 0; bed < count; ++bed) {
+                auto* plate      = partplate_list.get_plate(bed);
+                bool  sequential = false;
+                get_print_sequence(plate, m_print_config, sequential);
+                const auto ids = plate->get_extruders_under_cli(true, m_print_config);
+                if (sequential || (ids.size() < 2 && !is_smooth_timelapse))
+                    continue;
+                Vec2d origin;
+                if (!check_tower_bounds(planned_tower(ids.size(), &origin), bed))
+                    flush_and_exit(CLI_INVALID_PARAMS);
+                m_print_config.opt_float("wipe_tower_x", bed) = origin.x();
+                m_print_config.opt_float("wipe_tower_y", bed) = origin.y();
+            }
         }
     }
 
@@ -7949,7 +8054,11 @@ int CLI::run(int argc, char **argv)
                         DynamicPrintConfig new_print_config = m_print_config;
                         new_print_config.apply(*part_plate->config());
                         new_print_config.apply(m_extra_config, true);
-                        if (cli_arrange_wipe_tower_positions_updated) {
+                        if (ignore_wipe_tower || (fixed_tower && disable_wipe_tower_after_mapping))
+                            new_print_config.option<ConfigOptionBool>("enable_prime_tower", true)->value = false;
+                        if (fixed_tower && print_fff && new_print_config.opt_bool("enable_prime_tower"))
+                            print_fff->set_wipe_tower_top_right(tower_corner);
+                        if (cli_arrange_wipe_tower_positions_updated || fixed_tower) {
                             // The automatic multi-plate arrangement reserves
                             // wipe towers using per-plate positions stored in
                             // m_print_config. m_extra_config contains the
@@ -8228,8 +8337,20 @@ int CLI::run(int argc, char **argv)
                                                           "Repaired mesh produced no printable layers.", sliced_info);
                                         flush_and_exit(CLI_SLICING_ERROR);
                                     }
-                                    std::string conflict_result = print_fff->get_conflict_string();
-                                    if (!conflict_result.empty()) {
+                                    bool has_conflict = !print_fff->get_conflict_string().empty();
+                                    if (fixed_tower && print_fff->has_wipe_tower()) {
+                                        const auto& bounds = print_fff->wipe_tower_data().anchored_footprint;
+                                        if (bounds.defined) {
+                                            const Polygon footprint = scaled(bounds).polygon();
+                                            if (!check_tower_bounds(footprint, index))
+                                                flush_and_exit(CLI_INVALID_PARAMS);
+                                            has_conflict    = has_conflict || cli_tower_conflicts(*print_fff, footprint);
+                                            const auto& cfg = print_fff->config();
+                                            m_print_config.opt_float("wipe_tower_x", index) = cfg.wipe_tower_x.get_at(index);
+                                            m_print_config.opt_float("wipe_tower_y", index) = cfg.wipe_tower_y.get_at(index);
+                                        }
+                                    }
+                                    if (has_conflict) {
                                        BOOST_LOG_TRIVIAL(error) << "plate "<< index+1<< ": found slicing result conflict!"<< std::endl;
                                        record_exit_reson(outfile_dir, CLI_GCODE_PATH_CONFLICTS, index+1, cli_errors[CLI_GCODE_PATH_CONFLICTS], sliced_info);
                                        flush_and_exit(CLI_GCODE_PATH_CONFLICTS);

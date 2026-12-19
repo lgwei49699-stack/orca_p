@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "model",
-  "source_fingerprint": "sha256:a9e13d43adceef06866f6916047fea83d619996980474f132abfc93bd05f3822",
-  "reason": "2026-11-11：核对模型读入函数的可选颜色集合输出、部分面材质的对齐，以及旧调用默认参数。"
+  "source_fingerprint": "sha256:864fa12c7784ce92999fa925a54a0b354bf4aa6f03e521d5174cd0b9e4dd6a2d",
+  "reason": "涂色用料缓存时间戳初始为零，避免新建或复制体积时漏算用料。"
 }
 -->
+
+## 体积用料缓存
+
+`ModelVolume::mmuseg_ts` 初始为 0。新建和复制体积的涂色用料缓存尚未计算，首次按标注时间戳取用，供多盘试摆判断是否需要擦料塔。
 
 ## 职责与边界
 
