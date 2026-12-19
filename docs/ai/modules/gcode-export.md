@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gcode-export",
-  "source_fingerprint": "sha256:064e8aaf0bbd2b907c257542a89b8f9201c19b67c85107caee43685c8702465e",
-  "reason": "2026-12-09 核对新增键作用于分盘位置。固定位置对照用真实 G-code 验证各件垫层层数。"
+  "source_fingerprint": "sha256:649435722956b31b460f54f8a259afafd0ade9d054c00c57d383f16d1e9bc223",
+  "reason": "模型检测仍在导出 G-code 之前独立返回。普通切片继续使用原来的一次性结果写入。"
 }
 -->
 

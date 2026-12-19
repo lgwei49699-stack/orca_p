@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:cea5b8f339c3363a5b57485b20c43ffb66009d1f534480fe1cfef00646cafbbf",
-  "reason": "2026-12-09 独立分盘继续使用已有支撑预留，分盘开关在准备共享候选时生效。"
+  "source_fingerprint": "sha256:2015807e8fac4ec9bb93f79d493607aba0efb2e14d0af869302780e612b3ab3e",
+  "reason": "CLI 批量处理直接返回模型检查结果，未引入支撑阶段，支撑配置保持不变。"
 }
 -->
 

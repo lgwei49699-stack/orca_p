@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-parameters",
-  "source_fingerprint": "sha256:394f92a7708c1272812dcb6867e3b9af830d39f1893c30d0e45b89e1fa12cd59",
-  "reason": "2026-12-09 FFF 逐层自动摆放面板接入共享垫层开关，读取、保存和重置使用应用偏好。"
+  "source_fingerprint": "sha256:230a89555d88036f0815094b73e29525c296025809110759c1d2b5d2625735f6",
+  "reason": "多文件输入仅属于 CLI。核对参数面板和对象覆盖，桌面交互保持原样。"
 }
 -->
 

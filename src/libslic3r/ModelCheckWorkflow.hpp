@@ -57,6 +57,9 @@ struct ModelCheckWorkflowReport
 // legacy advanced repair still throws on no progress. Never overwrites the input.
 void run_model_check_workflow(const ModelCheckWorkflowOptions& options, ModelCheckWorkflowReport& report);
 
+// Shared v4 projection for single and multi-file checks.
+nlohmann::json model_check_summary(const nlohmann::json& check);
+
 // Public schema v4: full preserves six fields and seven issue counts.
 // Explicit basic mode declares its scope and marks unrequested checks.
 // Explicit repair_evidence requests add a versioned boundary evidence object. No artifact path fields;

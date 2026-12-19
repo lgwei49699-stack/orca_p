@@ -7854,8 +7854,7 @@ CLIActionsConfigDef::CLIActionsConfigDef()
 
     def          = this->add("check_model", coBool);
     def->label   = L("Check model");
-    def->tooltip = L("Import one STL or OBJ using Orca's native import preparation, then inspect it without slicing. STL import includes "
-                     "automatic repair.");
+    def->tooltip = L("Inspect STL or OBJ files individually in input order without slicing. STL import includes automatic repair.");
     def->cli     = "check-model";
     def->set_default_value(new ConfigOptionBool(false));
 

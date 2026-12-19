@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:adbca44ba8d8f2dd62bd777cd66b45b991ba2b9562897da8295d09f8f9e127da",
-  "reason": "2026-12-09 新增 CLI 开关用于决定导入后的模型位置。正式切片继续按各对象的底座工艺生成挤出路径。"
+  "source_fingerprint": "sha256:e575397a4e785dedd933ad112dbaf0bd98ed0c2b65c03cac4ace82dcbf5c71f7",
+  "reason": "核对检测与修复的提前返回路径，普通切片入口和启用自动修复的切片命令均保持不变。"
 }
 -->
 

@@ -3,14 +3,30 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:3a8a363fc78b314b737024785e1049b40703a5131b81adab312b7c44c00ad256",
-  "reason": "2026-12-09 注册分盘专用开关并核对单盘、多盘、来源组和颜色入口的选项传递。"
+  "source_fingerprint": "sha256:9031929e8907daf6afc6c3aee0979d509dbd447b33577137dc40f295631f8fa1",
+  "reason": "CLI 按输入文件数量选择单件或多件。逐件在临时文件追加结果，全部完成后替换输出文件。"
 }
 -->
 
 ## 分盘时预留独立垫层空间
 
 `--arrange-raft-sharing 0` 让 Orca 按每件 Cura V1 垫层独立占位分盘。省略或传 `1` 时，兼容件可以按共享垫层收紧间距。该开关作用于单盘、多盘、按来源组及按颜色的分盘入口。切片仍读取各对象的最终底座工艺。桌面对应「分盘时允许共享垫层」。 [分盘规则](arrangement.md) · [验证记录](../validation/2026-11-13-compact-raft-support.md)
+
+## 多文件模型检查与修复
+
+`--check-model` 可以传多个 STL 或 OBJ，按位置参数顺序独立处理，不合并网格。保留普通单文件 v4 返回格式。以下命令用于与 PDS 相同的 basic 检查和按需高级修复。
+
+```sh
+orca-slicer --check-model --model-inspection-mode basic --repair-model cgal \
+  --outputdir out a.stl b.stl
+```
+
+- 不加 `--repair-model cgal` 时仅做检查。独立完整检查可用 `orca-slicer --check-model --outputdir out a.stl b.stl`。
+- 单文件与多文件共用 `result.json` 根字段 `return_code`、`error_string` 及 `model_checks`。按文件位置读取第 i 项，重复路径也各占一项。进程退出码 0 表示交付了报告。基础修复结合 `repair_status`、`repair_committed` 与 `output_file` 判断是否采用产物。
+- 多文件逐件写入同一个 `result.json.tmp-*`，完成后重命名为 `result.json`。服务端只在进程异常退出后才从本次新建目录的唯一临时文件提取完整条目。遇到不完整项就停止读取。
+- 批量模式拒绝切片变换、`--model-stage-report` 和 `--model-reference`。阶段报告仍要求单个输入。
+
+[本次验证](../validation/2026-12-17-multi-model-repair.md)
 
 ## 按来源组分盘
 
@@ -184,7 +200,7 @@ Alpha Wrap、预封口/粗化及专用 worker 已删除，基础/高级修复使
 
 ## 分支现状
 
-master 包含独立 `--check-model` 工作流、受约束的高级修复与对象分盘接入；检测只允许单个未变换 STL/OBJ，不能与任意切片变换混用。
+本分支支持独立 `--check-model` 工作流、受约束的高级修复与对象分盘。可检测一个或多个未变换 STL/OBJ，禁止混入切片变换。
 
 ## 关联模块
 

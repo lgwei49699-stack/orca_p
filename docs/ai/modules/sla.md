@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:a7f871a4486a9f074ee868aa76893f8e7d75e3e3e0c238b8382fdb5c8203d5f6",
-  "reason": "2026-12-09 开关的桌面入口限 FFF，Cura V1 共享垫层候选沿用 FFF 技术检查。"
+  "source_fingerprint": "sha256:1cc16b3be3dc88915c290d7101704328a8224695c8eff64d81958fd4a00909f8",
+  "reason": "多文件检测从 CLI 独立返回，未修改打印技术选择、SLA 模型导入或支撑。"
 }
 -->
 

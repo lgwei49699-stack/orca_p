@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:6d00d6f897939165c13336e751bf40829af4413ad60f937bd47a7022a24f9cd8",
-  "reason": "2026-12-09 核对新增键属于 CLI 分盘变换配置，墙线继续读取对象的有效工艺。"
+  "source_fingerprint": "sha256:541318c8a43340f5c35e4bf1ff9d9c93c1d719c6e338e8c5bff481c2102fa791",
+  "reason": "核对独立检查参数和退出位置，墙数、线宽和 Arachne 配置保持不变。"
 }
 -->
 

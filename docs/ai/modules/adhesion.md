@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "adhesion",
-  "source_fingerprint": "sha256:f840cfb19a478b1d9fd340264ffb48eeb744436badac60f9f871d0db9225fdd6",
-  "reason": "2026-12-09 分盘开关作用于兼容垫层候选，已有 Brim 占位与贴床件保护仍参与分盘。"
+  "source_fingerprint": "sha256:5d733c72d6f4d96422d9adf561738657867328d7d5affa81eea798c56d5adb76",
+  "reason": "模型检测和修复不做落床或底座计算，未修改 Skirt 或 Brim 参数。"
 }
 -->
 

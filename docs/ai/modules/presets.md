@@ -3,10 +3,12 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:67f7efa620b8f82805c13ea1996308799a64229bf6ec12ae5993aa4e79d055e9",
-  "reason": "2026-12-09 新增键定义于 CLI 变换配置，桌面对应偏好存于 AppConfig。"
+  "source_fingerprint": "sha256:d8f8c98bf63f439a9e98e5a2321adda78d9d4e34681f696a554dfe50b1af2829",
+  "reason": "多文件检测沿用已有 CLI 选项，核对打印配置和重建资源预算均未改变。"
 }
 -->
+
+`--check-model` 按输入文件数量自动处理单件或多件，沿用已有检测模式和修复选项，不添加打印预设参数。
 
 2026-11-06：CLIMiscConfigDef 新增四项修复证据准入配置：reconstruction_voxel_mm=0.30、reconstruction_max_grid_cells=200000000、reconstruction_memory_mb=2048、reconstruction_timeout=60。memory_mb 是启动前内存估算门槛，不再用于运行中监测。这些参数不是打印预设，不进入 GUI 参数面板、机型/耗材/工艺覆盖或工程持久化；普通 FFF/SLA 参数和分盘配置不变。只有检查+高级修复+证据组合使用；独立重建保留原解析。见[准入交付](../validation/2026-11-06-reconstruction-admission-handoff.md)。
 

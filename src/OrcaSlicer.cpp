@@ -568,17 +568,15 @@ static void remove_cli_result_file(const boost::filesystem::path& path)
     boost::filesystem::remove(path, ignored);
 }
 
-static bool write_cli_result_atomically(const boost::filesystem::path& result_path, const std::string& contents)
+template<class Writer> static bool stream_cli_result_atomically(const boost::filesystem::path& result_path, Writer write)
 {
     if (!is_replaceable_cli_result(result_path))
         return false;
 
     boost::filesystem::path temporary;
-    boost::filesystem::path backup;
     try {
         const boost::filesystem::path directory = result_path.parent_path();
         temporary = directory / boost::filesystem::unique_path(result_path.filename().string() + ".tmp-%%%%-%%%%");
-        backup    = directory / boost::filesystem::unique_path(result_path.filename().string() + ".bak-%%%%-%%%%");
     } catch (const boost::filesystem::filesystem_error& exception) {
         BOOST_LOG_TRIVIAL(error) << "Failed creating temporary CLI result paths: " << exception.what();
         return false;
@@ -590,7 +588,7 @@ static bool write_cli_result_atomically(const boost::filesystem::path& result_pa
         boost::nowide::cerr << "Failed opening CLI result file " << result_path.string() << std::endl;
         return false;
     }
-    result_stream << contents;
+    write(result_stream);
     result_stream.flush();
     bool write_succeeded = result_stream.good();
     result_stream.close();
@@ -609,51 +607,65 @@ static bool write_cli_result_atomically(const boost::filesystem::path& result_pa
         return false;
     }
 
-    boost::system::error_code            status_error;
-    const boost::filesystem::file_status status = boost::filesystem::symlink_status(result_path, status_error);
-    if (status.type() == boost::filesystem::file_not_found)
-        status_error.clear();
-    if (status_error) {
-        remove_cli_result_file(temporary);
-        BOOST_LOG_TRIVIAL(error) << "Failed inspecting CLI result file " << result_path.string() << ": " << status_error.message();
-        return false;
-    }
-
-    bool backed_up = false;
-    if (status.type() != boost::filesystem::file_not_found) {
-        boost::system::error_code backup_error;
-        boost::filesystem::rename(result_path, backup, backup_error);
-        if (backup_error) {
-            remove_cli_result_file(temporary);
-            BOOST_LOG_TRIVIAL(error) << "Failed backing up CLI result file " << result_path.string() << ": " << backup_error.message();
-            return false;
-        }
-        backed_up = true;
-    }
-
     boost::system::error_code install_error;
     boost::filesystem::rename(temporary, result_path, install_error);
     if (install_error) {
         remove_cli_result_file(temporary);
-        if (backed_up) {
-            boost::system::error_code restore_error;
-            boost::filesystem::rename(backup, result_path, restore_error);
-            if (restore_error)
-                BOOST_LOG_TRIVIAL(error) << "Failed restoring CLI result file " << result_path.string() << "; the original remains at "
-                                         << backup.string() << ": " << restore_error.message();
-        }
         BOOST_LOG_TRIVIAL(error) << "Failed installing CLI result file " << result_path.string() << ": " << install_error.message();
         return false;
     }
-
-    if (backed_up) {
-        boost::system::error_code remove_error;
-        boost::filesystem::remove(backup, remove_error);
-        if (remove_error)
-            BOOST_LOG_TRIVIAL(warning) << "Failed removing obsolete CLI result backup " << backup.string() << ": "
-                                       << remove_error.message();
-    }
     return true;
+}
+
+static bool write_cli_result_atomically(const boost::filesystem::path& path, const std::string& contents)
+{
+    return stream_cli_result_atomically(path, [&](auto& out) { out << contents; });
+}
+
+static json check_batch_input(const ModelCheckWorkflowOptions& options)
+{
+    ModelCheckWorkflowReport report;
+    try {
+        run_model_check_workflow(options, report);
+    } catch (const std::bad_alloc&) {
+        throw;
+    } catch (const std::exception&) {
+        // Keep the input slot. Missing observations must never be interpreted as a healthy model.
+        json item = model_check_summary(json::object());
+        if (options.advanced_repair) {
+            item["repair_status"]    = "unresolved";
+            item["repair_committed"] = false;
+            item["output_file"]      = nullptr;
+        }
+        return item;
+    }
+    json item = model_check_summary(report.check);
+    if (!item.contains("output_file") && report.check.contains("final_output_files")) {
+        item["repair_committed"] = report.repair.committed;
+        item["output_file"]      = report.check.at("working_model");
+    }
+    return item;
+}
+
+static int run_model_check_batch(ModelCheckWorkflowOptions options, const std::vector<std::string>& inputs)
+{
+    namespace fs          = boost::filesystem;
+    const fs::path output = fs::absolute(options.output_directory.empty() ? "." : options.output_directory);
+    fs::create_directories(output);
+    // A completed entry is flushed before the next import. The service can read complete objects
+    // from the private temporary file after a process interruption, without rewriting the prefix.
+    const bool written = stream_cli_result_atomically(output / "result.json", [&](auto& out) {
+        out << R"({"return_code":0,"error_string":"","model_checks":[)";
+        for (size_t i = 0; i < inputs.size() && out; ++i) {
+            options.input_file       = fs::absolute(inputs[i]).string();
+            options.output_directory = (output / ("model-" + std::to_string(i))).string();
+            if (i != 0)
+                out << ',';
+            out << check_batch_input(options).dump() << std::endl;
+        }
+        out << "]}\n";
+    });
+    return written ? CLI_SUCCESS : CLI_RESULT_WRITE_ERROR;
 }
 
 bool record_exit_reson(std::string                        outputdir,
@@ -1793,8 +1805,11 @@ int CLI::run(int argc, char **argv)
             for (const auto& key : m_requested_options)
                 if (allowed_options.count(key) == 0)
                     throw std::invalid_argument("--check-model does not accept this slicing/transform option: " + key);
-            if (m_input_files.size() != 1 || !m_transforms.empty())
-                throw std::invalid_argument("--check-model requires exactly one untransformed STL or OBJ input.");
+            if (m_input_files.empty() || !m_transforms.empty())
+                throw std::invalid_argument("--check-model requires untransformed STL or OBJ inputs.");
+            const bool batch = m_input_files.size() > 1;
+            if (batch && stage_options_requested)
+                throw std::invalid_argument("Stage reports and reference files require a single model outside batch mode.");
             if (std::any_of(m_model_cli_specs.begin(), m_model_cli_specs.end(), [](const ModelCliSpec& spec) {
                     return spec.filament_group || spec.arrange_group || spec.color || spec.position || spec.scale || spec.rotation ||
                            spec.support || spec.process;
@@ -1826,6 +1841,21 @@ int CLI::run(int argc, char **argv)
             if (timeout_seconds < 1 || timeout_seconds > 300)
                 throw std::invalid_argument(L("Invalid reconstruction parameters or unsupported resource limits."));
             options.reconstruction_admission.timeout_ms = unsigned(timeout_seconds) * 1000;
+            if (batch) {
+                if (options.inspection_mode != "full" && options.inspection_mode != "basic")
+                    throw std::invalid_argument("Model inspection mode must be basic or full.");
+                // Keep a partial batch separate from the single-file error path.
+                try {
+                    return run_model_check_batch(options, m_input_files);
+                } catch (const std::bad_alloc&) {
+                    return CLI_OUT_OF_MEMORY;
+                } catch (const std::exception& error) {
+                    boost::nowide::cerr << error.what() << std::endl;
+                    return CLI_MODEL_CHECK_ERROR;
+                } catch (...) {
+                    return CLI_MODEL_CHECK_ERROR;
+                }
+            }
             run_model_check_workflow(options, check_report);
         } catch (const std::invalid_argument& error) {
             code    = CLI_INVALID_PARAMS;

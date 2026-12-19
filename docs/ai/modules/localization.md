@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:79d707c60c4b8b9add60f6c8fe42d56a9c00f8b3fbc18e2a83da0019975f6fc9",
-  "reason": "2026-12-09 新增分盘开关英文标签和 CLI 说明，简体中文译文已通过 msgfmt 并在构建树资源中核对。"
+  "source_fingerprint": "sha256:844120fc65b4b1ded9ca5b682a37151723f3c062b077e016e4a50e3cb8f4b8be",
+  "reason": "同步更新模型检查帮助的英文和简体中文，说明按输入顺序逐件处理。"
 }
 -->
 

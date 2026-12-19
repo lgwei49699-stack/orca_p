@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "arrangement",
-  "source_fingerprint": "sha256:cc952a1c49ae924b876688666079068027ad14862dcc95ed81a0697664c2fb75",
-  "reason": "2026-12-09 共享垫层开关默认开启。关闭时跳过共享试摆，沿用独立垫层占位和混排保护距离。"
+  "source_fingerprint": "sha256:bfcdcc57c7ea7f02835bbf08762d61227e8a36661cd00a0fefdd6b824bcb6d76",
+  "reason": "多输入检查仍独立于排盘命令。核对来源分组、位置和垫层共享仍使用原参数。"
 }
 -->
 
