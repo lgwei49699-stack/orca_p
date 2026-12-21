@@ -19,6 +19,7 @@
 #include "../Utils.hpp"
 #include "../format.hpp"
 
+#include <cmath>
 #include <string_view>
 
 #include <boost/log/trivial.hpp>
@@ -34,6 +35,33 @@ using namespace std::literals;
 // or warning
 // had to use a define beacuse the macro processing inside macro BOOST_LOG_TRIVIAL()
 #define error_level_not_in_cache debug
+
+// Cura V1 lowers the model after its first layer, but the organic support grid
+// keeps its pitch. Check the actual printed surfaces, since the overlap may
+// have been clamped when the model layers were created.
+static bool can_advance_cura_landing(const PrintObject& object, const TreeSupportSettings& tree)
+{
+    const SlicingParameters& params = object.slicing_parameters();
+    if (!params.cura_raft_mode || params.raft_layer_0_z_overlap <= EPSILON || !tree.support_rests_on_model ||
+        !object.print()->config().independent_support_layer_height || object.layer_count() < 2)
+        return false;
+
+    // The wall-avoidance step in TreeSupport3D relies on at least one layer
+    // below each branch being included in the collision band.
+    if (tree.z_distance_bottom_layers < 2)
+        return false;
+
+    const size_t first = tree.raft_layers.size();
+    for (size_t i = 1; i < object.layer_count(); ++i) {
+        const Layer& layer = *object.get_layer(i);
+        if (std::abs(layer.height - params.layer_height) > EPSILON)
+            return false;
+        const double bottom_z = layer_z(params, tree, first + i + tree.z_distance_bottom_layers - 1);
+        if (bottom_z - layer.print_z + EPSILON < params.gap_object_support)
+            return false;
+    }
+    return true;
+}
 
 //FIXME Machine border is currently ignored.
 static Polygons calculateMachineBorderCollision(Polygon machine_border)
@@ -103,6 +131,8 @@ TreeModelVolumes::TreeModelVolumes(
         m_radius_0 = config.getRadius(0);
         m_raft_layers = config.raft_layers;
         m_current_outline_idx = 0;
+        // Do not merge landing surfaces across layer-specific support blockers.
+        m_advance_cura_landing = m_anti_overhang.empty() && can_advance_cura_landing(print_object, config);
 
         m_layer_outlines.emplace_back(mesh_settings, std::vector<Polygons>{});
         std::vector<Polygons> &outlines = m_layer_outlines.front().second;
@@ -438,6 +468,13 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
             const coord_t       layer_height              = settings.layer_height;
             const int           z_distance_bottom_layers  = int(round(double(settings.support_bottom_distance) / double(layer_height)));
             const int           z_distance_top_layers     = int(round(double(settings.support_top_distance) / double(layer_height)));
+            // Index of the lowest model outline still too close to this support
+            // layer. Use the same boundary for collisions and landing surfaces.
+            const auto first_collision_layer = [z_distance_bottom_layers, first_model = LayerIndex(m_raft_layers.size()),
+                                                advance = m_advance_cura_landing && outline_idx == m_current_outline_idx](LayerIndex layer) {
+                const LayerIndex below = layer - z_distance_bottom_layers;
+                return advance && below > first_model ? below + 1 : below;
+            };
             const coord_t       xy_distance               = outline_idx == m_current_outline_idx ? m_current_min_xy_dist : 
                 // technically this causes collision for the normal xy_distance to be larger by m_current_min_xy_dist_delta for all 
                 // not currently processing meshes as this delta will be added at request time.
@@ -472,12 +509,12 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
             const bool processing_last_mesh = outline_idx == layer_outline_indices.size();
             tbb::parallel_for(tbb::blocked_range<LayerIndex>(data.begin(), data.end()),
                 [&collision_areas_offsetted, &outlines, &machine_border = m_machine_border, &anti_overhang = m_anti_overhang, radius, 
-                    xy_distance, z_distance_bottom_layers, z_distance_top_layers, min_resolution = m_min_resolution, &data, processing_last_mesh, &throw_on_cancel]
+                    xy_distance, first_collision_layer, z_distance_top_layers, min_resolution = m_min_resolution, &data, processing_last_mesh, &throw_on_cancel]
                 (const tbb::blocked_range<LayerIndex>& range) {
                     for (LayerIndex layer_idx = range.begin(); layer_idx != range.end(); ++ layer_idx) {
                         Polygons collisions;
-                        for (int i = - z_distance_bottom_layers; i <= 0; ++ i)
-                            if (int j = layer_idx + i; collision_areas_offsetted.has(j))
+                        for (LayerIndex j = first_collision_layer(layer_idx); j <= layer_idx; ++j)
+                            if (collision_areas_offsetted.has(j))
                                 append(collisions, collision_areas_offsetted[j]);
                         for (int i = 1; i <= z_distance_top_layers; ++ i)
                             if (int j = layer_idx + i; j < int(outlines.size())) {
@@ -537,17 +574,23 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
                 // Now calculate the placable areas.
                 tbb::parallel_for(tbb::blocked_range<LayerIndex>(std::max(z_distance_bottom_layers + 1, data.begin()), data.end()),
                     [&collision_areas_offsetted, &outlines, &anti_overhang = m_anti_overhang, processing_last_mesh,
-                     min_resolution = m_min_resolution, z_distance_bottom_layers, xy_distance, &data_placeable, &throw_on_cancel]
+                     min_resolution = m_min_resolution, first_collision_layer, xy_distance, &data_placeable, &throw_on_cancel]
                 (const tbb::blocked_range<LayerIndex>& range) {
                     for (LayerIndex layer_idx = range.begin(); layer_idx != range.end(); ++ layer_idx) {
-                        LayerIndex layer_idx_below = layer_idx - z_distance_bottom_layers - 1;
-                        assert(layer_idx_below >= 0);
-                        const Polygons &current = collision_areas_offsetted[layer_idx];
-                        const Polygons &below   = outlines[layer_idx_below];
-                        Polygons placable = diff(
-                            // Inflate the surface to sit on by the separation distance to increase chance of a support being placed on a sloped surface.
-                            offset(below, xy_distance), 
-                            layer_idx_below < int(anti_overhang.size()) ? union_(current, anti_overhang[layer_idx_below]) : current);
+                        // At the transition both model layers 0 and 1 may become
+                        // reachable together. Preserve the exposed ledges of both.
+                        const LayerIndex begin = first_collision_layer(layer_idx - 1);
+                        const LayerIndex end   = first_collision_layer(layer_idx);
+                        assert(begin >= 0 && end <= int(outlines.size()));
+                        const Polygons& current      = collision_areas_offsetted[layer_idx];
+                        const auto      landing_area = [&](LayerIndex below) {
+                            // Inflate the landing surface to allow placement on slopes.
+                            return diff(offset(outlines[below], xy_distance),
+                                        below < int(anti_overhang.size()) ? union_(current, anti_overhang[below]) : current);
+                        };
+                        Polygons placable = landing_area(begin);
+                        if (end > begin + 1)
+                            placable = union_(placable, landing_area(begin + 1));
                         auto &dst     = data_placeable[layer_idx];
                         if (processing_last_mesh) {
                             if (! dst.empty())

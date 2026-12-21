@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "adhesion",
-  "source_fingerprint": "sha256:73e63961d287613a6c1ba420e2cfeaaa942b6d62db120dc88bd496dd86f9db58",
-  "reason": "按实际含线宽的塔脚定位，新增与模型和支撑 Brim 的投影检查，保留原附着生成流程。"
+  "source_fingerprint": "sha256:78e1b9c5be98eba7b527d7c9205a7c76344a789de3f8d32435fe5191c4fd5c80",
+  "reason": "2026-12-21 复核。共享支撑测试新增台阶碰撞检查，未改平台附着、Brim 或 Skirt，正文仍适用。"
 }
 -->
 

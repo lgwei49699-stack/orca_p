@@ -18,6 +18,7 @@
 #include <boost/log/sinks/sync_frontend.hpp>
 #include <boost/make_shared.hpp>
 
+#include "libslic3r/BuildVolume.hpp"
 #include "libslic3r/GCodeReader.hpp"
 #include "libslic3r/GCode/ConflictChecker.hpp"
 #include "libslic3r/Geometry.hpp"
@@ -33,6 +34,7 @@
 #include "libslic3r/Support/RaftGeometry.hpp"
 #include "libslic3r/Support/SupportCommon.hpp"
 #include "libslic3r/Support/SupportParameters.hpp"
+#include "libslic3r/Support/TreeModelVolumes.hpp"
 #include "libslic3r/Utils.hpp"
 
 #include "test_data.hpp" // get access to init_print, etc
@@ -2234,6 +2236,112 @@ TEST_CASE("Cura V1 raft reaches support toolpaths and G-code phase controls", "[
     const SupportParameters no_bottom_support_params(*print.objects().front());
     REQUIRE(no_bottom_support_params.raft_layer_angle(0) == Approx(Geometry::deg2rad(135.f)));
     REQUIRE(no_bottom_support_params.raft_layer_angle(4) == Approx(Geometry::deg2rad(135.f)));
+}
+
+TEST_CASE("Organic tree landing uses the actual clearance above a Cura V1 step", "[SupportMaterial][Raft][CuraV1][TreeSupport][OrganicGap]")
+{
+    // At 0.20 mm pitch, advancing one support layer is safe only if the model
+    // has actually moved down far enough. The first model layer never moves.
+    struct Case
+    {
+        RaftMode mode;
+        int      legacy_layers;
+        double   overlap;
+        double   gap;
+        bool     independent;
+        int      landing_offset;
+        double   clearance;
+        double   min_height = 0.08;
+        bool     blocker    = false;
+    };
+    const Case cases[] = {
+        {RaftMode::CuraV1, 0, 0.10, 0.30, true, 2, 0.30}, // 7.48 mm model top, 7.78 mm support bottom.
+        {RaftMode::CuraV1, 0, 0.00, 0.30, true, 3, 0.40},
+        {RaftMode::CuraV1, 0, 0.05, 0.30, true, 3, 0.45},
+        {RaftMode::CuraV1, 0, 0.10, 0.30, true, 3, 0.45, 0.15}, // Effective overlap is clamped to 0.05.
+        {RaftMode::CuraV1, 0, 0.10, 0.20, true, 2, 0.30},
+        {RaftMode::CuraV1, 0, 0.10, 0.30, false, 3, 0.50},
+        {RaftMode::CuraV1, 0, 0.10, 0.30, true, 3, 0.50, 0.08, true},
+        {RaftMode::Legacy, 3, 0.10, 0.30, true, 3, 0.40},
+        {RaftMode::Legacy, 0, 0.10, 0.30, true, 3, 0.40},
+    };
+    for (const Case& c : cases) {
+        CAPTURE(c.legacy_layers, c.overlap, c.gap, c.independent, c.clearance, c.min_height, c.blocker);
+        DynamicPrintConfig config = raft_bed_test_config();
+        config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(c.mode));
+        config.set("raft_layers", c.legacy_layers);
+        config.set("raft_interface_layers", 2);
+        config.set("raft_surface_layers", 2);
+        config.set("raft_base_layer_height", 0.32);
+        config.set("raft_interface_layer_height", 0.30);
+        config.set("raft_surface_layer_height", 0.20);
+        config.set("raft_airgap", 0.22);
+        config.set("raft_layer_0_z_overlap", c.overlap);
+        config.set("initial_layer_print_height", 0.24);
+        config.set_key_value("min_layer_height", new ConfigOptionFloats({c.min_height}));
+        config.set("enable_support", true);
+        config.set("support_on_build_plate_only", false);
+        config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+        config.set_key_value("support_style", new ConfigOptionEnum<SupportMaterialStyle>(smsTreeOrganic));
+        config.set("independent_support_layer_height", c.independent);
+        config.set("support_bottom_z_distance", c.gap);
+        config.set("support_top_z_distance", 0.30);
+
+        // The ledges on layers 0 and 1 may share a landing layer. The
+        // higher ledge on layer 29 is below a ceiling starting at layer 40.
+        TriangleMesh mesh     = make_cube(40., 10., 0.24);
+        const auto   add_step = [&](double width, double z, double height) {
+            TriangleMesh step = make_cube(width, 10., height);
+            step.translate(0., 0., z);
+            mesh.merge(step);
+        };
+        add_step(30., 0.24, 0.20);
+        add_step(20., 0.44, 5.60);
+        add_step(10., 6.04, 2.00);
+        add_step(30., 8.04, 0.60);
+        Model        model;
+        ModelObject* part = model.add_object();
+        part->add_volume(std::move(mesh));
+        if (c.blocker)
+            part->add_volume(make_cube(2., 2., 1.), ModelVolumeType::SUPPORT_BLOCKER);
+        part->add_instance()->set_offset(Vec3d(40., 40., 0.));
+        part->ensure_on_bed();
+        Print print;
+        print.auto_assign_extruders(part);
+        print.apply(model, config);
+        print.set_status_silent();
+        PrintObject& object = *print.get_object(0);
+        object.slice();
+        REQUIRE(object.layer_count() > 40);
+
+        const auto& params = object.slicing_parameters();
+
+        const TreeSupport3D::TreeSupportSettings tree{TreeSupport3D::TreeSupportMeshGroupSettings{object}, params};
+        const BuildVolume                        bed{print.config().printable_area.values, print.config().printable_height.value};
+        TreeSupport3D::TreeModelVolumes          volumes{object, bed, tree.maximum_move_distance, tree.maximum_move_distance_slow, 0};
+
+        const int   first         = int(tree.raft_layers.size()); // Includes the filler below the model.
+        const Point origin        = get_extents(object.get_layer(0)->lslices).min;
+        const Point ledge         = origin + Point::new_scale(15., 5.);
+        const Point second        = origin + Point::new_scale(25., 5.);
+        const Point lip           = origin + Point::new_scale(35., 5.);
+        const auto  check_landing = [&](const Point& point, int layer) {
+            CAPTURE(layer);
+            REQUIRE(contains(union_(volumes.getCollision(0, layer - 1, true)), point));
+            REQUIRE_FALSE(contains(union_(volumes.getCollision(0, layer, true)), point));
+            REQUIRE(contains(union_(volumes.getPlaceableAreas(0, layer, [] {})), point));
+        };
+        check_landing(lip, first + (c.gap == 0.20 ? 2 : 3));
+        check_landing(second, first + 1 + c.landing_offset);
+        const int landing = first + 29 + c.landing_offset;
+        check_landing(ledge, landing);
+        REQUIRE(contains(union_(volumes.getCollision(scaled<coord_t>(0.5), landing - 1, true)), ledge));
+        REQUIRE_FALSE(contains(union_(volumes.getCollision(scaled<coord_t>(0.5), landing, true)), ledge));
+        const double bottom = TreeSupport3D::layer_z(params, tree, landing - 1);
+        REQUIRE(bottom - object.get_layer(29)->print_z == Approx(c.clearance));
+        REQUIRE_FALSE(contains(union_(volumes.getCollision(0, first + 37, true)), ledge));
+        REQUIRE(contains(union_(volumes.getCollision(0, first + 38, true)), ledge));
+    }
 }
 
 TEST_CASE("Cura V1 raft reaches organic tree support layers", "[SupportMaterial][Raft][CuraV1][TreeSupport]")

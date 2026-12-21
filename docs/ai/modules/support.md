@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:d49c24242e3929a120cc06a6e692dbe7aec01e544e9955698e355a2e30632f10",
-  "reason": "外框检查读取支撑 Brim，支撑生成和支撑用料策略不变。"
+  "source_fingerprint": "sha256:c0a4fff7972ba5ec41fb3e59499330f79e99c7234741da5f9c5506cab497895a",
+  "reason": "2026-12-21 复核。有机树使用同一条碰撞边界确定台阶能否落脚，补充提前一层的适用范围和测试入口。"
 }
 -->
 
@@ -33,6 +33,8 @@ CuraV1 中间／顶部的 ZigZag 在 `fill_expolygon_generate_paths` 中使用�
 并行层检测只写本层结果，结束后归并尖尾/悬臂与降级标志。超过 100 悬垂区域或 30 秒仍可跳过该层详细检测，并保守停用后续尖尾延伸；日志明确 region_budget/time_budget，不能将无告警等同完整检测。
 
 ## 配置与约束
+
+[TreeModelVolumes.cpp](../../../src/libslic3r/Support/TreeModelVolumes.cpp) 在 Cura V1 有效重叠、独立支撑层高、模型等层高且允许落在模型上时，用实际模型顶面和候选支撑底面核对底部 Z 距离。只有提前一层后所有非首层仍满足净空、且下方至少保留一层碰撞检查时才提前。存在支撑阻挡体则沿用旧边界。各半径的下方碰撞检查与零半径的可落脚面使用同一边界。模型首层不提前，若首两级台阶同时可达则保留两者的外露区域。顶部距离和支撑排层不变。[底部间距对照](../validation/2026-12-21-organic-raft-gap.md)
 
 开启支撑、样式、阈值、仅平台、首层扩展、界面层和 XY/Z 间隙分别控制区域与承托。一个 SupportLayer 可包含不同实际厚度的路径，不能把整层厚度套到每根支撑线。
 

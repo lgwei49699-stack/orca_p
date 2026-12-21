@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:d004dca2ea49916be3d56589d18c4aa4be37aa962b61aa88856fd3ff6130b52c",
-  "reason": "三色圆角 Rib 的回归同时校验 Brim 内的零挤出移动，旧版负 X 样例可复现。"
+  "source_fingerprint": "sha256:a32f04b3b0c3f1409af7ce0c8af5d59bcd187ad84dfd054a77e2376e80940e60",
+  "reason": "2026-12-21 复核。在现有 fff_print_tests 中增加有机树落脚的定层高回归，补充运行筛选条件。"
 }
 -->
 
@@ -297,6 +297,8 @@ Thingi10K 下载工具只用 Python 3.9+ 标准库，固定官方 Hugging Face �
 固定位置脚本追加已有3MF与新增STL/OBJ混合、单盘/多盘、盘内/完全越界/部分越界及显式盘号，成功时三个对象必须均有实际挤出路径。分盘脚本追加全局旋转/缩放/三轴组合、per-model叠加、自动定向、切片及repetitions复制；用JSON重建源顶点并与3MF实际顶点逐点比对，不仅检查包围盒或退出码。不同对象已有不同volume旋转时各自验证；无法用rotation+scale表达的剪切应明确拒绝，而不导出JSON时仍可保存3MF。格式层新增 `[PlateReferences]`，范围与失败语义见[格式模块](formats.md)。
 
 ## 修改与验证
+
+用 `fff_print_tests '[OrganicGap]'` 运行模型台阶上有机树的碰撞与落脚检查。覆盖重叠被最小层高限制、首两层台阶、支撑阻挡体、传统筏层和无筏层等条件。[切片与验证记录](../validation/2026-12-21-organic-raft-gap.md)
 
 `scripts/test_cli_source_group_arrange.py` 还覆盖颜色集合顺序、不同混色集合、不增加新颜色的同来源回盘、纯色整批跳过、未知色、显式绑定和实际多盘切片。 [颜色与来源用例](../validation/2026-11-11-cli-color-source-arrangement.md)
 

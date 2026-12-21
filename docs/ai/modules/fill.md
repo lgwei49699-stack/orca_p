@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "fill",
-  "source_fingerprint": "sha256:ae2f92f4dbbbb70448ef5c042334b1f747e170f8fbdf0386d329c4bd0f19e183",
-  "reason": "复核共享切片入口。外框校准在换料规划后执行，不改填充方向、密度和顶底面。"
+  "source_fingerprint": "sha256:635aff2c32fe918614cf8bad92a0e1864176742379ed2fcd17dee867c039dd72",
+  "reason": "2026-12-21 复核。共享支撑测试增加有机树底隙场景，填充器和顶底面路径未改，正文仍适用。"
 }
 -->
 
