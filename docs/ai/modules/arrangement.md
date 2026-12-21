@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "arrangement",
-  "source_fingerprint": "sha256:c5eeafb1e2f7b38257eee422ef07dde7a4aefba77687140f4c861bdf3a469ee5",
-  "reason": "复核逐盘用料试摆及禁区，按同一外框定位，未指定时保留原自动摆放。"
+  "source_fingerprint": "sha256:973d91ea585f870efe8b00734549f923702a299b4c3639f2f8b65cadb5dab129",
+  "reason": "按来源分盘新增的检查读取导出塔脚的零挤出指令，不改变分盘间距、塔位或预留尺寸，排布规则无需调整。"
 }
 -->
 

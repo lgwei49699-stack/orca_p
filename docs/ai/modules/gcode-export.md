@@ -3,10 +3,14 @@
 <!-- module-review
 {
   "id": "gcode-export",
-  "source_fingerprint": "sha256:d2445b11e59af49a51c73e4cffedfe42b85b6458847235053e8b939a2efbc074",
-  "reason": "启用外框定位时各盘 G-code 仅写一次已解析的塔身 XY，避免估算向量覆盖单盘值。"
+  "source_fingerprint": "sha256:4183e65c34fb673e353d98b63928b07d5c60b339e572430d7af4d408d5943105",
+  "reason": "复核 GUI 与 CLI 共用的擦料塔移动后处理。重复位置移除局部 XY，保留挤出、进给和强制输出标记的原有语义。"
 }
 -->
+
+## 擦料塔局部坐标
+
+GUI 导出与 CLI 切片都经过 `WipeTowerIntegration::post_process_wipe_tower_moves`。G1、G2、G3 先移除塔内局部 XY，再按平移和旋转后的位置写回需要输出的坐标。相邻点舍入后位置相同时仍保留 E、F 等参数，避免 E0 空驶跳回局部坐标。`never_skip` 仍强制写回平台坐标。该规则与是否指定外框无关。见[回归和 GUI 对照](../validation/2026-12-20-ep7-wipe-tower.md#重复坐标回归)。
 
 ## 指定外框的擦料塔
 

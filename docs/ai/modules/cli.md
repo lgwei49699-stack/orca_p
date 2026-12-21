@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:b11121c26b1f6f2adf2e4806aa5bae530cc5413c9cee8208c1c2a8099994232b",
-  "reason": "新增外框右上角参数，只在显式指定时启用，保留 37 的多文件模型检查协议及原坐标语义。"
+  "source_fingerprint": "sha256:8f76c8aa4c96beacd4884b01a565d7647e0b0e1b5ef4d55817581134f2b9f04a",
+  "reason": "新增三色圆角塔导出回归，确认旧位置参数和外框覆盖方式不变，CLI 参数说明仍适用。"
 }
 -->
 

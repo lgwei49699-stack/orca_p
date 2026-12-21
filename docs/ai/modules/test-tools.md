@@ -3,14 +3,14 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:38bf31a57609841a72c84dab7d3ee5ac546d4781bba045e1b7596284c6a7aa77",
-  "reason": "扩充按来源分盘脚本和排盘单测，覆盖塔脚定位、工程和 G-code 坐标以及失败分支。"
+  "source_fingerprint": "sha256:d004dca2ea49916be3d56589d18c4aa4be37aa962b61aa88856fd3ff6130b52c",
+  "reason": "三色圆角 Rib 的回归同时校验 Brim 内的零挤出移动，旧版负 X 样例可复现。"
 }
 -->
 
 ## 擦料塔回归
 
-`test_cli_source_group_arrange.py` 的 `verify_wipe_tower_positions` 使用 EP7 数据生成缩小平台，检查单色、按色多盘、矩形及 Rib、低层高、坐标覆盖、越界和碰撞。运行示例见[验证记录](../validation/2026-12-20-ep7-wipe-tower.md)。
+`test_cli_source_group_arrange.py` 的 `verify_wipe_tower_positions` 使用 EP7 数据生成缩小平台，检查单色、按色多盘、矩形及 Rib、低层高、坐标覆盖、越界和碰撞。`tower-rib-repeated-xy` 用三色圆角塔核对 Brim 内所有坐标，包括没有挤出的移动，避免只检查正挤出线段时遗漏跳线。运行示例见[验证记录](../validation/2026-12-20-ep7-wipe-tower.md)。
 
 Linux AppImage 解包并移除构建 SDK 的访问后，运行 `scripts/test_cli_model_check.py`，覆盖单件和批量模型检查与修复，包括 25 件输入的顺序、损坏件隔离及重复文件的独立输出。证据随现有 MeshLib 验证文件上传。见[合并验证](../validation/2026-12-17-multi-model-repair.md)。
 

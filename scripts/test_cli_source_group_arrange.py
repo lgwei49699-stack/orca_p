@@ -46,6 +46,10 @@ def verify_wipe_tower_positions(work, run, box, filament, color_parts):
                     assert len(values) == plates and abs(values[i] - origin) < 0.001, (label, i, axis, values, origin)
                     if settings["wipe_tower_wall_type"] == "rectangle":
                         assert abs(min(positions) + 3 - origin) < 0.3, (label, i, axis, origin)
+                    elif settings["wipe_tower_wall_type"] == "rib":
+                        # Check every Brim move, including E0. These fixtures have no extra rib length.
+                        margin = float(settings["wipe_tower_rib_width"]) / 2 + float(settings["prime_tower_brim_width"]) + 2 * radius
+                        assert min(positions) >= origin - margin, (label, i, axis, min(positions), origin)
         return coords
 
     # The original body coordinates alone remain subject to automatic placement.
@@ -80,6 +84,12 @@ def verify_wipe_tower_positions(work, run, box, filament, color_parts):
         # The actual EP7 tower reaches below Y=33 and left of X=46 on this bed.
         assert row["plate_index"] == 0 and (x + 8 <= 46 or y + 8 <= 33), row
     check("tower-rib-thin", thin, options=colors, flags=rib)
+
+    # Rounded corners produce consecutive identical XY after quantization (upstream #12267).
+    check("tower-rib-repeated-xy", thin[:3], options=colors,
+          flags=(*anchor, "--wipe-tower-wall-type", "rib", "--prime-tower-width", "35", "--prime-volume", "30",
+                 "--prime-tower-brim-width", "2", "--wipe-tower-rib-width", "6", "--wipe-tower-extra-rib-length", "0",
+                 "--wipe-tower-fillet-wall", "1", "--layer-height", "0.12", "--auto-plate", "0"))
 
     excluded = work / "position-excluded.json"
     save_json(excluded, dict(json.loads((work / "position-machine.json").read_text()),

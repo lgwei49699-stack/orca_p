@@ -1,6 +1,34 @@
 # EP7 擦料塔外框定位验证
 
-## 改动与身份
+## 当前执行状态
+
+在 `codex/ep7-wipe-tower-237` 从 12c53766dd 快进至同树的 38 发布提交 e2745c4d3d。仅回移 [OrcaSlicer #12267](https://github.com/OrcaSlicer/OrcaSlicer/pull/12267) 中适用于本分支的擦料塔重复 XY 修复。GUI 和 CLI 经同一 G-code 导出函数处理，保留现有塔位、禁区、换料和耗材参数。原始异常可在 `build/diagnostics/ep7-space-TJ5sQ4` 的 5 份 G-code 复现。
+
+本次改动在写入移动指令前先移除局部 XY，只把改变的平台坐标写回。编译通过，288 组参数、分盘及旧版调用已通过。待以验证的修复提交打包 Linux AppImage。未做 GUI 或实机测试。
+
+### 重复坐标回归
+
+本次构建命令与下方初版一致，使用 `--parallel 6`。新 CLI SHA-256 为 `d8b33d25ebc7e6cadd0fa82eac4f88d9470a40ce443fab32f711faf65d7b7eba`，下方初版命令列出的两个目标均重建成功。日志在 `build/diagnostics/ep7-xy-fix/build.log`。新增 `tower-rib-repeated-xy`，使用下方分盘脚本做旧、新端对照。该分支没有上游在换料后重设 `tool_change_start_pos` 的分支，故只移植输出 XY 的修改。原 `--wipe-tower-top-right` 调用方式保持不变，普通塔位也走这段代码。
+
+| 检查 | 本地结果 | 证据 |
+| --- | --- | --- |
+| 三色圆角 Rib，0.12 mm 普通层、0.2 mm 首层，宽 35 mm、清理量 30 mm³、塔 Brim 2 mm、筋宽 6 mm | 原程序复现 X = −0.922 mm，修复后塔 Brim 轨迹最小 X 为 51.110 mm，含半线宽的右上角仍为 (92,92) | group-old.log、group.log，缩小的 100 mm 测试盘 |
+| 原异常场景 | 5 份共 584 条局部 XY 消失，E、F 保留。除生成时间、进度和估时外，其他指令一致 | `build/diagnostics/ep7-xy-check-Hfu8Tt/check.json` |
+| 288 份 3MF 和 9 组临界排布 | 297 次切片全部成功，共 300 个 G-code。另 295 份仅生成时间变化，分盘和耗材用量未变 | 同目录 id.json、check-stats.json |
+| 塔区路径 | 排除机型冲刷宏，检查 2,752,395 条带坐标移动，包含 3,628 条 E0。无异常。297 个塔脚都在禁区内并对齐 (178,178)，其余 3 盘为单色无塔 | 同目录 NOTES.md、verify.py |
+| 自动化与兼容 | Catch2 59 例 4825 断言、分盘脚本 54 次调用、固定位置 64 例通过。4 组旧服务调用与 37 的非注释指令一致 | unit.log、group.log、fixed.log、legacy.log |
+
+### GUI 对照清单
+
+本次 macOS arm64 的可执行文件为工作树内 `build/arm64/src/Release/OrcaSlicer`，与 CLI 共用资源和 `WipeTowerIntegration::post_process_wipe_tower_moves`。手测时使用本次构建，勿用安装目录中的旧版本。
+
+1. 打开下方按来源分盘脚本输出目录的 `tower-rib-repeated-xy/layout.3mf`，保留工程参数。此例有三件 16 × 16 × 2 mm 方块、三种颜色和一个圆角塔。不要自动排列或重新套用预设。
+2. 在准备页核对 0.4 mm 喷嘴、层高及上表的塔参数，重新切片，不直接复用工程预览。查看首层塔边，打开空驶显示，确认圆角无跨盘跳线。
+3. 导出 G-code，核对 `WIPE_TOWER_BRIM_START` 到 `WIPE_TOWER_BRIM_END` 的所有 XY，包括 E0。塔体原点约为 (53.930,72.789)，不得出现 X = −0.922。另存、重开并再次切片，检查同一区域。记录版本、配置和导出文件。GUI 手测与实机打印尚未执行。
+
+以下保留初版定位时的参数及结果，供复查历史版本。
+
+## 初版外框定位的改动与身份
 
 以切片服务 856a740 发布记录指定的 v2.0.37 引擎 `manual-build-linux-20261219-01`（cb0d8b6c34）为基准，在独立工作树 `build/ep7-237` 的 `codex/ep7-wipe-tower-237` 上开发。合入目标为 `linux/release2_3_2`。该分支原先的 3c84107dc9 与线上版本均包含 97bc72b058 的垫层共享逻辑，但批量检查协议不同。合入保留 37 的逐件处理和 `model_checks` 输出，不引回旧的 `--model-batch-report`。未合并 master。新工作树无 CodeGraph 索引，按本分支文档和源码核对。
 
@@ -78,6 +106,6 @@ python3 -B scripts/test_cli_model_check.py "$cli"
 
 尚无 GUI 操作日志或实机数据。复核时记录所用构建、工程、操作顺序及输出 G-code。
 
-## 当前结论
+## 初版定位时的结论
 
 macOS arm64 自动化和 CLI 通过。Linux 构建、GUI 手测、实机打印、服务接入和发布未执行。此变更未调整机器预设、服务模板、分盘接口或前端。
