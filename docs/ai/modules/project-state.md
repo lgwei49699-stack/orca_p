@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "project-state",
-  "source_fingerprint": "sha256:58dcd3a7d9ba0c56183ff82e8dfd995c7209ab31533b26fa45ed1e890aac5f05",
-  "reason": "2026-11-06 整理历史文档：核对当前源码已包含工程有效工艺优先、嵌入工艺补缺逻辑；10 月撤回副本仅为历史，未撤回当前实现。本次无 C++、配置或 GUI 行为变更；历史验证不代表本轮重跑。"
+  "source_fingerprint": "sha256:73010e4265526e519388ac633a8a4d9907ac6f7e6376bbdac8da504a5d06f6b2",
+  "reason": "2026-12-17 复核。云工艺快照在会话内使用，未修改项目快照、工程保存及撤销恢复，原正文适用。"
 }
 -->
 

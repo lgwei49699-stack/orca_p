@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:82870704341b15e392fe67289e557f9dd2f7451d2358184286f8d0388432f990",
-  "reason": "2026-12-09 扩展共享垫层准备测试，核对关闭后清理共享标记并保留独立占位。"
+  "source_fingerprint": "sha256:9f04719cfaa14f08e939a2907bbbc08781389dfe87bf9a17933714d2e8d4c56c",
+  "reason": "2026-12-09 扩展共享垫层准备测试，核对关闭后清理共享标记并保留独立占位。 2026-12-17 复核。增加云工艺比较基准的隔离回归，沿用现有 Catch2 测试目标。"
 }
 -->
 
@@ -243,6 +243,8 @@ Alpha Wrap 预封口/粗化及对应 `[BoundaryClosure]` 测试已删除。高�
 
 ## 配置与约束
 
+fff_print_tests 的 `[SupportMaterial][Raft][Outline]` 验证包络、各阶段重切和配置往返。扩充圆床、禁区和支撑组合，Windows 导出用例在清理前关闭临时文件，Klipper 用例明确设定非 BBL。
+
 平行边批次沿用40个CLI场景，新增已知U/C槽与窄颈宽度断言；不允许指定真值用例以unknown跳过。原生覆盖旋转/大平移、嵌套岛阻挡、孔/槽分开、非适用/非法及100齿复杂边界；G-code覆盖真实G1/G2、G92/相对坐标、抬Z回抽、负接缝坐标、按材料上限和角色长度加权。Python检查统计合同及反例，Web补缺层完整性与FAILED隐藏旧产物。当前运行数量与二进制身份见实施记录，历史通过数量不累加。
 
 测试源码、测试程序、应用与资源配置四者身份应匹配，聚焦结果包含于完整结果时不重复计数。docs/ai/modules.json 是范围清单，新增文件必须分配模块或说明排除原因。
@@ -291,6 +293,8 @@ Thingi10K 下载工具只用 Python 3.9+ 标准库，固定官方 Hugging Face �
 固定位置脚本追加已有3MF与新增STL/OBJ混合、单盘/多盘、盘内/完全越界/部分越界及显式盘号，成功时三个对象必须均有实际挤出路径。分盘脚本追加全局旋转/缩放/三轴组合、per-model叠加、自动定向、切片及repetitions复制；用JSON重建源顶点并与3MF实际顶点逐点比对，不仅检查包围盒或退出码。不同对象已有不同volume旋转时各自验证；无法用rotation+scale表达的剪切应明确拒绝，而不导出JSON时仍可保存3MF。格式层新增 `[PlateReferences]`，范围与失败语义见[格式模块](formats.md)。
 
 ## 修改与验证
+
+`libslic3r_tests "[CloudBaseline]"` 使用隔离的 EPONE 用户目录核查工艺选中项与导入目标不同时的快照，以及修改、还原、替换、另存为、缺失目标和云端保存成功后的比较。实际按钮显示与云服务交互另见[GUI 验证步骤](../validation/2026-10-24-epone-cloud-preset-roundtrip.md)。
 
 `scripts/test_cli_source_group_arrange.py` 还覆盖颜色集合顺序、不同混色集合、不增加新颜色的同来源回盘、纯色整批跳过、未知色、显式绑定和实际多盘切片。 [颜色与来源用例](../validation/2026-11-11-cli-color-source-arrangement.md)
 

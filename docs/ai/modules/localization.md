@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:79d707c60c4b8b9add60f6c8fe42d56a9c00f8b3fbc18e2a83da0019975f6fc9",
-  "reason": "2026-12-09 新增分盘开关英文标签和 CLI 说明，简体中文译文已通过 msgfmt 并在构建树资源中核对。"
+  "source_fingerprint": "sha256:09b1693d810ae677dade47d2ef11190c7a50045b2a87046a131000b09c55f18c",
+  "reason": "2026-12-09 新增分盘开关英文标签和 CLI 说明，简体中文译文已通过 msgfmt 并在构建树资源中核对。 2026-12-17 复核。默认轮廓使用独立的 Orca-style 翻译，第三项与提示统一改为倒角矩形（Chamfered Rectangle）。"
 }
 -->
 
@@ -63,6 +63,8 @@ MeshLib 本机评估 CLI 帮助移除worker路径，说明同进程SDK、协作�
 2026-10-31 重建统一为 MeshLib：体素输入、协作预算和新 CLI 帮助同步英文/简中；复用已有 SDK 不可用及非法数值翻译，保留其他语言。`msgfmt --check` 通过，真实 GUI 中英文排版仍待手测。
 
 ## 配置与约束
+
+“筏层轮廓类型”对应 Raft outline type，选项为 Orca 风格、Cura 风格、倒角矩形。第一项独立翻译 Orca-style，其他界面的 Model 仍显示“模型”。第三项英文为 Chamfered Rectangle，提示说明在空间允许时将四角切出 45° 斜边。
 
 云预设按机器隔离新增跨机型覆盖保护和未绑定机型的英文原文及简中翻译：前者引导使用“另存为”保留原参数，后者拒绝缺少机器绑定的云工艺。保留修复 CLI 既有翻译；msgfmt 通过不能代替真实弹窗中英文排版验收。
 

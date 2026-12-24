@@ -10,6 +10,13 @@
 namespace Slic3r {
 
 class ExtrusionPath;
+enum class RaftOutlineType;
+
+// Apply to one object's expanded physical layer, before clipping to the bed
+// or cutting into sections. Never enclose several independent objects together.
+// When available, the unexpanded contact area lets a rectangular chamfer
+// use the free margin even if the offset generated a square corner.
+Polygons make_raft_outline(Polygons footprint, RaftOutlineType type, const Polygons& contacts = {});
 
 struct RaftGeometryOptions
 {

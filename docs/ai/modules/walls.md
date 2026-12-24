@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:6d00d6f897939165c13336e751bf40829af4413ad60f937bd47a7022a24f9cd8",
-  "reason": "2026-12-09 核对新增键属于 CLI 分盘变换配置，墙线继续读取对象的有效工艺。"
+  "source_fingerprint": "sha256:0f5f6c255396c530ff0699ef6c6dd0f135a9634f9a4633b62d8e30ee832d456f",
+  "reason": "2026-12-09 核对新增键属于 CLI 分盘变换配置，墙线继续读取对象的有效工艺。 2026-12-17 复核。新增 PrintConfig 枚举只在筏层规划阶段选择外轮廓，没有改动模型墙生成和缝隙填充，原正文适用。"
 }
 -->
 

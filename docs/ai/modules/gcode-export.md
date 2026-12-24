@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gcode-export",
-  "source_fingerprint": "sha256:064e8aaf0bbd2b907c257542a89b8f9201c19b67c85107caee43685c8702465e",
-  "reason": "2026-12-09 核对新增键作用于分盘位置。固定位置对照用真实 G-code 验证各件垫层层数。"
+  "source_fingerprint": "sha256:e1e9a179fb1634a1e432f6f9a1cac1cf7a26807e872d83309e6ad093abba10f0",
+  "reason": "2026-12-09 核对新增键作用于分盘位置。固定位置对照用真实 G-code 验证各件垫层层数。 2026-12-17 复核。新工艺枚举随现有配置导出，路径由上游筏层生成器提供，G-code 格式、对象标签和高度规则不变，原正文适用。"
 }
 -->
 

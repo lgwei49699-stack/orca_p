@@ -976,6 +976,7 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "raft_layers"
             || opt_key == "raft_contact_distance"
             || opt_key == "raft_mode"
+            || opt_key == "raft_outline_type"
             || opt_key == "raft_segmented"
             || opt_key == "raft_chunk_size"
             || opt_key == "raft_chunk_gap"

@@ -13677,6 +13677,26 @@ msgstr "致密顶部图案外围的轮廓层数。"
 msgid "Raft Geometry"
 msgstr "筏层形状"
 
+msgid "Raft outline type"
+msgstr "筏层轮廓类型"
+
+msgid "Orca-style"
+msgstr "Orca 风格"
+
+msgid "Cura-style"
+msgstr "Cura 风格"
+
+msgid "Chamfered Rectangle"
+msgstr "倒角矩形"
+
+msgid ""
+"Orca-style follows the model footprint. Cura-style encloses the footprint with straight edges. "
+"Chamfered Rectangle aligns with the print bed and cuts each corner at 45 degrees where space permits. "
+"Both enclosing shapes fill holes and gaps between parts of the same object."
+msgstr ""
+"“Orca 风格”沿模型底面轮廓外扩。“Cura 风格”用直边多边形包住底面。“倒角矩形”的主边与打印平台的 X、Y 轴平行，四角在空间允许时切出 45° 斜边。"
+"后两种轮廓会填满同一对象的孔洞和各部分之间的空隙。"
+
 msgid "Segment raft"
 msgstr "筏层分块"
 

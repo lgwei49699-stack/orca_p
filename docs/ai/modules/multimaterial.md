@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:6928faec2dfb2067efa4d7d0cc3a7a391649541badf2a265f233e6ba61d0ab7f",
-  "reason": "2026-12-09 共享垫层开关进入原分盘参数，耗材绑定及擦料塔占位继续按现有配置计算。"
+  "source_fingerprint": "sha256:4d3efbdf2022839b74bb6d72cea48ed7f2e690f7121c60fea6e63c8dc35f7455",
+  "reason": "2026-12-09 共享垫层开关进入原分盘参数，耗材绑定及擦料塔占位继续按现有配置计算。 2026-12-17 复核。筏层轮廓枚举不改变耗材映射、工具选择、冲刷或擦拭塔规则，原正文适用。"
 }
 -->
 

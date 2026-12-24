@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:a7f871a4486a9f074ee868aa76893f8e7d75e3e3e0c238b8382fdb5c8203d5f6",
-  "reason": "2026-12-09 开关的桌面入口限 FFF，Cura V1 共享垫层候选沿用 FFF 技术检查。"
+  "source_fingerprint": "sha256:323305f2a63057cf99950273f82a5e162167526c92312949eb8c94c277d8b212",
+  "reason": "2026-12-09 开关的桌面入口限 FFF，Cura V1 共享垫层候选沿用 FFF 技术检查。 2026-12-17 复核。PrintConfig 仅在 FFF 配置注册筏层轮廓类型，SLA 底座和支撑参数未改动，原正文适用。"
 }
 -->
 

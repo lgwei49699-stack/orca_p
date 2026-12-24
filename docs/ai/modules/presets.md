@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:67f7efa620b8f82805c13ea1996308799a64229bf6ec12ae5993aa4e79d055e9",
-  "reason": "2026-12-09 新增键定义于 CLI 变换配置，桌面对应偏好存于 AppConfig。"
+  "source_fingerprint": "sha256:85fc89f5e24f698225e4fcc93f4707ef4395917eaf11625fba62ff2e1c39eabb",
+  "reason": "2026-12-09 新增键定义于 CLI 变换配置，桌面对应偏好存于 AppConfig。 2026-12-17 复核。补充云工艺按实际保存名称读取配置的规则，沿用现有差异判断和机型目录。"
 }
 -->
 
@@ -35,6 +35,8 @@
 
 ## 配置与约束
 
+工艺预设的 `raft_outline_type` 属于对象配置，取值为 `model、cura、rectangle`。旧预设缺少该键时使用 model。传统筏层保留该设置但不参与其几何生成。
+
 `model_inspection_mode` 是 CLI 配置定义中的字符串选项，默认 `full`，仅独立模型检查入口允许 `basic/full`；它不加入机型/耗材/工艺预设、不改变打印参数或 GUI 参数面板。用途见[模型修复](model-repair.md)的 App 基础检查模式。
 
 `variable_layer_height_min/max`仅属于CLIMisc，默认0，不是机型/耗材能力标定、不写入工艺/机器/项目配置。显式非零时与adaptive切片配对，原机型上下界仍约束生成器；GUI不新增控件或调用。普通CLI、省略参数的旧adaptive调用与资源默认值不变，实际验收见[质量策略记录](../validation/2026-10-22-bounded-quality-policy.md)。
@@ -56,6 +58,8 @@ Config 的反序列化与兼容替换规则决定未知／旧值如何处理；�
 PresetUpdater 在重载前经 check_and_save_current_preset_changes 处理未保存修改，用户取消后不继续重载。AppConfig::save 要求主线程并先写带 PID 的临时文件。缺父项、循环或坏 JSON 的隔离范围要回到实际加载入口；[向导](guide.md) 的单项跳过能力不能推断为所有加载路径共有。
 
 ## 修改与验证
+
+云端导入后的配置比较按真实的本地保存名调用 `find_preset(name, false, true)`，避免返回其他可见预设或选中项的编辑副本。打印机、耗材、工艺均使用 `PresetCollection::is_dirty` 的比较规则。机型目录和持久化逻辑未改动。
 
 `CLIConfig` 新增默认 false 的 `texture_repair`，仅用于显式纹理 OBJ 导出前的高级修复。它不是 FFF 工艺参数，不进入普通机型/耗材/工艺预设或 G-code；不改现有参数默认值、单位和覆盖顺序。具体约束见[CLI模块](cli.md)。
 

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:adbca44ba8d8f2dd62bd777cd66b45b991ba2b9562897da8295d09f8f9e127da",
-  "reason": "2026-12-09 新增 CLI 开关用于决定导入后的模型位置。正式切片继续按各对象的底座工艺生成挤出路径。"
+  "source_fingerprint": "sha256:1e0c61f2ad23d00c68b9e367668f5d2de24028a534c811142a9a5aefcb3f3138",
+  "reason": "2026-12-09 新增 CLI 开关用于决定导入后的模型位置。正式切片继续按各对象的底座工艺生成挤出路径。 2026-12-17 复核。说明轮廓切换后的切片失效范围。"
 }
 -->
 
@@ -35,6 +35,8 @@ Print::apply 将 Model 和完整配置拆成 PrintObject／PrintRegion，检测�
 网格替换时可保留未改体积的边界缓存，但 `PartiallyValid` 也必须检验 `trafo_bboxes` 与当前实例变换的兼容性。Z 平移、Z 缩放或倾斜不兼容时，在当前 apply 中清除旧体积边界/层区并用新变换生成；不能先用旧坐标切片、下一次无改动刷新才失效。原有允许绕 Z 旋转等兼容变换的缓存复用规则保留。
 
 ## 配置与约束
+
+对象配置 `raft_outline_type` 改变时，PrintObject 按其余筏层形状参数的规则从 `posSlice` 失效，重建支撑层和筏层路径。模型首层 Z、筏层厚度和气隙的计算不变。
 
 `layer_height_profile_adaptive_bounded` 是CLI显式选用的新封装：复制 `SlicingParameters`，将上下界与机器范围求交后调用原自适应算法；固定首层保留，普通曲线点在生成/平滑后限于计划内，冲突的自定义分层高度拒绝。它不修改原参数对象，也不改既有adaptive重载或GUI调用者。CLI在实际层生成后额外验收，不能把曲线点合规当作末端实际层必然合规；精确Z对齐若越界，导出前失败。见[本轮验证](../validation/2026-10-22-bounded-quality-policy.md)，不将软件边界等同实物质量保证。
 

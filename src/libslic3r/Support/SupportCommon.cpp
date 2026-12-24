@@ -17,6 +17,7 @@
 
 #include <tbb/parallel_for.h>
 
+#include "RaftGeometry.hpp"
 #include "SupportCommon.hpp"
 #include "SupportLayer.hpp"
 #include "SupportParameters.hpp"
@@ -1640,11 +1641,42 @@ SupportGeneratorLayersPtr generate_support_layers(
     // Both normal and Organic supports pass here, after every raft expansion
     // and before generating perimeters / infill, including the final contact layer.
     if (object.has_raft()) {
-        const Polygons bed = raft_printable_area(object);
+        const Polygons bed          = raft_printable_area(object);
+        const auto&    slicing      = object.slicing_parameters();
+        const auto     outline_type = object.config().raft_outline_type.value;
+        const auto     is_raft      = [&slicing](const SupportGeneratorLayer& layer) {
+            return layer.layer_type == SupporLayerType::RaftBase || layer.layer_type == SupporLayerType::RaftInterface ||
+                   (layer.layer_type == SupporLayerType::TopContact && is_approx(layer.print_z, slicing.raft_contact_top_z));
+        };
+        Polygons contacts;
+        if (slicing.cura_raft_mode && outline_type == RaftOutlineType::Rectangle && object.layer_count() > 0) {
+            contacts = to_polygons(object.layers().front()->lslices);
+            // Preserve support landings as well as model feet. The first
+            // non-raft support layer may start directly on the raft top.
+            for (const auto* layer : layers_sorted) {
+                if (!is_raft(*layer) && layer->bottom_print_z() <= slicing.raft_contact_top_z + EPSILON)
+                    polygons_append(contacts, layer->polygons);
+                if (layer->layer_type == SupporLayerType::RaftInterface && layer->contact_polygons)
+                    polygons_append(contacts, *layer->contact_polygons);
+            }
+        }
         for (SupportGeneratorLayer* layer : layers_sorted) {
             if (layer->print_z > object.slicing_parameters().raft_contact_top_z + EPSILON)
                 continue;
             const bool had_polygons = !layer->polygons.empty();
+            if (had_polygons && slicing.cura_raft_mode && outline_type != RaftOutlineType::Model && is_raft(*layer)) {
+                // Reserve support columns that already pass through this layer.
+                // Only the new area may be trimmed; keep the original bearing surface.
+                Polygons envelope = make_raft_outline(layer->polygons, outline_type, contacts);
+                Polygons occupied;
+                if (layer->layer_type == SupporLayerType::RaftInterface && layer->contact_polygons)
+                    occupied = *layer->contact_polygons;
+                for (const auto* other : layers_sorted)
+                    if (!is_raft(*other) && other->bottom_print_z() < layer->print_z - EPSILON &&
+                        other->print_z > layer->bottom_print_z() + EPSILON)
+                        polygons_append(occupied, other->polygons);
+                layer->polygons = occupied.empty() ? std::move(envelope) : union_(layer->polygons, diff(envelope, occupied));
+            }
             layer->polygons         = intersection(layer->polygons, bed);
             if (had_polygons && layer->polygons.empty() &&
                 (layer->layer_type == SupporLayerType::RaftBase || layer->layer_type == SupporLayerType::RaftInterface ||

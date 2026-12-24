@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "adhesion",
-  "source_fingerprint": "sha256:f840cfb19a478b1d9fd340264ffb48eeb744436badac60f9f871d0db9225fdd6",
-  "reason": "2026-12-09 分盘开关作用于兼容垫层候选，已有 Brim 占位与贴床件保护仍参与分盘。"
+  "source_fingerprint": "sha256:cdd5b906074658af7304d32531778e9aded375491333f0bab872043cbb41dc40",
+  "reason": "2026-12-09 分盘开关作用于兼容垫层候选，已有 Brim 占位与贴床件保护仍参与分盘。 2026-12-17 复核。本次变动为筏层形状和覆盖测试，未改变 Brim、Skirt 及其平台裁剪逻辑，原正文适用。"
 }
 -->
 

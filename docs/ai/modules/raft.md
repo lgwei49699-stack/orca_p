@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "raft",
-  "source_fingerprint": "sha256:b0f36a01d3b17821ce5634b1a34c0b4046707742a2c4d0814aad0cee54d99d2d",
-  "reason": "2026-12-09 分盘可关闭共享间距。实际垫层生成、合并和碰撞检查读取切片工艺与最终位置。"
+  "source_fingerprint": "sha256:3d3a7c150db79aad9383c21696c2425661ceaf752a7fb25f83991eb19fd30f49",
+  "reason": "2026-12-09 分盘可关闭共享间距。实际垫层生成、合并和碰撞检查读取切片工艺与最终位置。 2026-12-17 复核。增加三种轮廓与阶段外扩、合并、分块的处理顺序和验证入口。"
 }
 -->
 
@@ -22,8 +22,7 @@
 
 ## 核心流程
 
-GUI“筏层”配置与 CLI 加载工艺/对象覆盖后的有效配置均经 `Print::process` 到共享合并核心；
-未修改两端参数定义、单位或默认值。结果需对比实际路径，不能用预设名称代替有效配置。
+GUI“筏层”配置与 CLI 加载工艺及对象覆盖后的有效配置均经 `Print::process` 到共享合并核心。结果需对比实际路径，不能用预设名称代替有效配置。
 
 RaftPlan 将基底／中间／顶部三个阶段解析成物理层的 Z、厚度、间距、流量、速度和风扇参数。RaftAngleResolver 根据模型首层底面方向选择顶部角度，没有唯一方向时使用稳定回退值；普通支撑生成端消费计划。
 
@@ -33,15 +32,21 @@ RaftPlan 将基底／中间／顶部三个阶段解析成物理层的 Z、厚度
 
 ## 配置与约束
 
+Cura 风格 v1 的 `raft_outline_type` 在每个对象各物理层完成外扩后生效。默认的“Orca 风格”（Orca-style）沿模型底面外扩，仍存为 `model`。“Cura 风格”生成直边外包多边形。“倒角矩形”（Chamfered Rectangle）沿平台轴对齐，仍存为 `rectangle`。平台和禁区裁剪、共享合并、可选平滑及分块继续生效。
+
+`make_raft_outline` 的 `model` 为默认值。选 `cura` 时以 16 个固定方向的外侧支撑线求交，重合顶点合并，得到最多 16 条直边的凸包络。选 `rectangle` 时取平台 XY 轴对齐的包围盒，四角各切一条 45° 直边。每角沿主边的退让量上限为 4 mm 与短边八分之一中的较小值，同时保留到模型和支撑落脚点最小曼哈顿距离的一半。无余量时保留原角，缺少落脚信息时完整保留外扩区。两种新轮廓都填充同一对象的内孔和落脚区域之间的空隙，独立对象先各自生成。没有调整垂直间隙、层数或挤出设置。可打印区域、支撑避让和后续处理可能改变最终边缘。
+
 传统筏层和 CuraV1 走不同配置解释；总层数、气隙和起始层重叠共同决定模型抬升，不能把模型首层高度直接当筏层基底高度。分块和轮廓平滑是两个独立能力，是否存在必须看本分支说明。
 
-当前分支可检索的配置键：`raft_mode`、`raft_layers`、`raft_segmented`、`raft_chunk_size`、`raft_chunk_gap`、`raft_smoothing`、`raft_base_layers`、`raft_interface_layers`、`raft_surface_layers`、`raft_airgap`。定义与默认值集中于 PrintConfig；实际生效仍要读取对象覆盖后的值。
+相关配置包括 `raft_mode`、`raft_layers`、`raft_outline_type`、`raft_segmented`、`raft_chunk_size`、`raft_chunk_gap`、`raft_smoothing`、`raft_base_layers`、`raft_interface_layers`、`raft_surface_layers`、`raft_airgap`。定义与默认值集中于 PrintConfig，实际生效仍要读取对象覆盖后的值。
 
 ## 失败与取消
 
 筏层物理层和普通支撑的来源不能混淆，重切时必须保持原始数据可恢复。平台裁剪只允许外扩区域被裁，不代表模型本体可越界。屏幕上的缝隙还需对照实际挤出路径。
 
 ## 修改与验证
+
+见[筏层轮廓选项和验证交接](../validation/2026-12-17-cura-raft-outline.md)，包含 L 形测试件、逐层路径对照、模式切换及预设保存重开步骤。
 
 验证按阶段检查实际线宽、挤出覆盖、空移／跨缝、边界和普通支撑。模型路径应单独比较，筏层改变导致总时长变化不证明模型改变。实机跨缝可靠性仍由模型师验证。
 

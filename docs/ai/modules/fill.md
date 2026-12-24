@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "fill",
-  "source_fingerprint": "sha256:fbfb88a24c0794a5d5519bfa0a280e88c4819a91e85911e8f220ecd52d2baf5a",
-  "reason": "2026-12-09 核对新增键只供分盘候选选择，填充仍使用对象的有效工艺。"
+  "source_fingerprint": "sha256:addf2d1127a301baa847921af852fe17fcbba09f8bbd4db0f13415b7d2e560d6",
+  "reason": "2026-12-09 核对新增键只供分盘候选选择，填充仍使用对象的有效工艺。 2026-12-17 复核。共享配置和支撑测试扩展了筏层形状，填充器使用生成的区域，模型填充方向、密度和路径算法不变，原正文适用。"
 }
 -->
 
