@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:85fc89f5e24f698225e4fcc93f4707ef4395917eaf11625fba62ff2e1c39eabb",
-  "reason": "2026-12-09 新增键定义于 CLI 变换配置，桌面对应偏好存于 AppConfig。 2026-12-17 复核。补充云工艺按实际保存名称读取配置的规则，沿用现有差异判断和机型目录。"
+  "source_fingerprint": "sha256:33adeb52553b1f93fcc33efef0d93b47c05ed988b1b3fb9f6d09667019f90ebd",
+  "reason": "2026-12-09 新增键定义于 CLI 变换配置，桌面对应偏好存于 AppConfig。 2026-12-17 复核。补充云工艺按实际保存名称读取配置的规则，沿用现有差异判断和机型目录。 2026-12-24 注册默认开启的对象级筏上首层墙开关，加入工艺预设键列表。"
 }
 -->
 
@@ -58,6 +58,8 @@ Config 的反序列化与兼容替换规则决定未知／旧值如何处理；�
 PresetUpdater 在重载前经 check_and_save_current_preset_changes 处理未保存修改，用户取消后不继续重载。AppConfig::save 要求主线程并先写带 PID 的临时文件。缺父项、循环或坏 JSON 的隔离范围要回到实际加载入口；[向导](guide.md) 的单项跳过能力不能推断为所有加载路径共有。
 
 ## 修改与验证
+
+`raft_object_first_layer_wall_optimization` 属于 FFF 工艺的对象布尔项，注册于 `PrintObjectConfig` 和工艺预设列表。缺少该键且无上级覆盖时默认开启。关闭后沿用原墙层数、精准外墙和单层墙配置。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
 
 云端导入后的配置比较按真实的本地保存名调用 `find_preset(name, false, true)`，避免返回其他可见预设或选中项的编辑副本。打印机、耗材、工艺均使用 `PresetCollection::is_dirty` 的比较规则。机型目录和持久化逻辑未改动。
 

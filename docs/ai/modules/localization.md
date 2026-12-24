@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:09b1693d810ae677dade47d2ef11190c7a50045b2a87046a131000b09c55f18c",
-  "reason": "2026-12-09 新增分盘开关英文标签和 CLI 说明，简体中文译文已通过 msgfmt 并在构建树资源中核对。 2026-12-17 复核。默认轮廓使用独立的 Orca-style 翻译，第三项与提示统一改为倒角矩形（Chamfered Rectangle）。"
+  "source_fingerprint": "sha256:b2e2b030b3a9ab41d5c5515e9cea84af366a71e7ab3cff527643419ff099f12b",
+  "reason": "2026-12-09 新增分盘开关英文标签和 CLI 说明，简体中文译文已通过 msgfmt 并在构建树资源中核对。 2026-12-17 复核。默认轮廓使用独立的 Orca-style 翻译，第三项与提示统一改为倒角矩形（Chamfered Rectangle）。 2026-12-24 新增筏上模型首层墙优化的中英文名称与提示，检查 gettext 目录。"
 }
 -->
 

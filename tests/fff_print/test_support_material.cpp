@@ -206,6 +206,68 @@ double raft_volume(const PrintObject& object)
 }
 } // namespace
 
+TEST_CASE("First model layer above a raft uses at least four ordinary walls", "[SupportMaterial][Raft][RaftObjectWalls]")
+{
+    const auto generator = GENERATE(PerimeterGeneratorType::Classic, PerimeterGeneratorType::Arachne);
+    const auto mode      = GENERATE(RaftMode::Legacy, RaftMode::CuraV1);
+    CAPTURE(int(generator), int(mode));
+    DynamicPrintConfig config = raft_bed_test_config();
+    const char* key = "raft_object_first_layer_wall_optimization";
+    REQUIRE(config.opt_bool(key));
+    config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(mode));
+    config.set_key_value("wall_generator", new ConfigOptionEnum<PerimeterGeneratorType>(generator));
+    config.set_key_value("wall_sequence", new ConfigOptionEnum<WallSequence>(WallSequence::InnerOuter));
+    config.set("wall_loops", 2);
+    config.set("only_one_wall_first_layer", true);
+    config.set("only_one_wall_top", false);
+    config.set("precise_outer_wall", true);
+
+    Model model;
+    Print print;
+    add_raft_bed_test_cube(model, 25., Vec3d(40., 40., 0.));
+    process_raft_bed_test(print, model, config);
+    const auto walls = [&print](int layer) -> const ExtrusionEntityCollection& {
+        return print.get_object(0)->get_layer(layer)->get_region(0)->perimeters;
+    };
+    REQUIRE(walls(0).items_count() == 4);
+    REQUIRE(walls(1).items_count() == 2);
+    const double first_volume = walls(0).total_volume();
+    const double second_volume = walls(1).total_volume();
+    const double first_z = print.get_object(0)->get_layer(0)->print_z;
+
+    // Toggling only the new switch must invalidate cached walls, without changing Z or the next layer.
+    config.set(key, false);
+    print.apply(model, config);
+    REQUIRE_FALSE(print.get_object(0)->is_step_done(posPerimeters));
+    print.process();
+    REQUIRE(walls(0).items_count() == 1);
+    REQUIRE(walls(1).total_volume() == Approx(second_volume));
+    REQUIRE(print.get_object(0)->get_layer(0)->print_z == Approx(first_z));
+
+    // The enabled result should match explicitly requesting four walls without precise spacing.
+    config.set("only_one_wall_first_layer", false);
+    config.set("wall_loops", 4);
+    config.set("precise_outer_wall", false);
+    process_raft_bed_test(print, model, config);
+    REQUIRE(walls(0).total_volume() == Approx(first_volume));
+    config.set("precise_outer_wall", true);
+    process_raft_bed_test(print, model, config);
+    REQUIRE(walls(0).total_volume() != Approx(first_volume));
+
+    config.set(key, true);
+    config.set("wall_loops", 5);
+    process_raft_bed_test(print, model, config);
+    REQUIRE(walls(0).items_count() == 5);
+    REQUIRE(walls(1).items_count() == 5);
+
+    if (mode == RaftMode::Legacy) {
+        config.set("raft_layers", 0);
+        config.set("only_one_wall_first_layer", true);
+        process_raft_bed_test(print, model, config);
+        REQUIRE(walls(0).items_count() == 1);
+    }
+}
+
 TEST_CASE("Raft extrusion stays on a 100 mm bed around a 98 mm object", "[SupportMaterial][Raft][BedBoundary]")
 {
     const auto mode  = GENERATE(RaftMode::Legacy, RaftMode::CuraV1);

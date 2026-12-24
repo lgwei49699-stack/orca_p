@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cloud",
-  "source_fingerprint": "sha256:b25dbfabcc043b99d258236dac14de4be3ad23ba5ffcdd8f329c7ef938ff9269",
-  "reason": "2026-12-17 复核。核对新建、替换、另存工艺和云端保存成功后的配置基准，补充缺失目标的回退规则。"
+  "source_fingerprint": "sha256:ecf13c5a9d9194015b9148c2fa9363dff7fc89078ed1cf2e20423adf43768e9b",
+  "reason": "2026-12-17 复核。核对新建、替换、另存工艺和云端保存成功后的配置基准，补充缺失目标的回退规则。 2026-12-24 Tab.cpp 新增筏层参数行，未修改云工艺保存与同步逻辑。"
 }
 -->
 

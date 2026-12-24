@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:1e0c61f2ad23d00c68b9e367668f5d2de24028a534c811142a9a5aefcb3f3138",
-  "reason": "2026-12-09 新增 CLI 开关用于决定导入后的模型位置。正式切片继续按各对象的底座工艺生成挤出路径。 2026-12-17 复核。说明轮廓切换后的切片失效范围。"
+  "source_fingerprint": "sha256:d463b9b44e60bd9d221a8573e2a38f9d843fac15f49efff832406103146dce07",
+  "reason": "2026-12-09 新增 CLI 开关用于决定导入后的模型位置。正式切片继续按各对象的底座工艺生成挤出路径。 2026-12-17 复核。说明轮廓切换后的切片失效范围。 2026-12-24 切换筏上首层墙优化使 posPerimeters 失效，按实际筏层数识别对象首层。"
 }
 -->
 
@@ -53,6 +53,8 @@ Print::apply 将 Model 和完整配置拆成 PrintObject／PrintRegion，检测�
 PrintTryCancel 与步骤状态配合，异常／取消不得标为完成。只使 posSlice 失效而漏掉依赖阶段会造成重切与首次切片不一致；修改依赖应验证新建和重用 Print 两条路径。
 
 ## 修改与验证
+
+`raft_object_first_layer_wall_optimization` 变更从 `posPerimeters` 重新处理。`LayerRegion::make_perimeters` 同时检查 `has_raft()` 和 `is_first_object_layer_id()`，避免将筏层基底、无筏首层或传统筏层的第二层误作目标。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
 
 用户要求优先兼容旧配置：`Print::apply` 在配置差异计算之前，按已配置耗材数补齐缺失、空白、非方阵或过小的冲刷矩阵。完整旧方阵的已有配对值原样保留（含手动0），缺项沿用GUI增减耗材时的 `flush_volumes_vector` 换出+换入规则；对应项缺失时回退第一槽同项，再回退140。非方阵无法确定行步长，按预设换色量重建；倍率、温度、颜色映射不变。补齐写入本次有效配置副本，使预览、切片、G-code及重复apply一致；完整且足够大的矩阵不变，无法识别的耗材引用仍由擦料塔边界检查保护。
 

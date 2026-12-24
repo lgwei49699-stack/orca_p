@@ -854,6 +854,7 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat,               raft_base_speed))
     ((ConfigOptionInt,                 raft_base_wall_count))
     ((ConfigOptionFloat,               raft_contact_distance))
+    ((ConfigOptionBool,                raft_object_first_layer_wall_optimization))
     ((ConfigOptionEnum<RaftOutlineType>, raft_outline_type))
     ((ConfigOptionBool,                raft_segmented))
     ((ConfigOptionFloat,               raft_chunk_size))

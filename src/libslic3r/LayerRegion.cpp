@@ -11,6 +11,7 @@
 
 #include <string>
 #include <map>
+#include <optional>
 
 #include <boost/log/trivial.hpp>
 #include <boost/algorithm/clamp.hpp>
@@ -85,6 +86,19 @@ void LayerRegion::make_perimeters(const SurfaceCollection &slices, const LayerRe
         (this->layer()->id() >= size_t(region_config.bottom_shell_layers.value) &&
          this->layer()->print_z >= region_config.bottom_shell_thickness - EPSILON);
 
+    // Both generators use the same local settings. Region configs are shared across layers and threads.
+    const SlicingParameters &params = this->layer()->object()->slicing_parameters();
+    std::optional<PrintRegionConfig> raft_region;
+    if (params.has_raft() && params.is_first_object_layer_id(this->layer()->id()) &&
+        object_config.raft_object_first_layer_wall_optimization.value && !spiral_mode) {
+        raft_region.emplace(region_config);
+        raft_region->wall_loops.value                = std::max(4, region_config.wall_loops.value);
+        raft_region->precise_outer_wall.value        = false;
+        raft_region->only_one_wall_first_layer.value = false;
+        // A single-layer model or a ledge can also be a top surface.
+        raft_region->only_one_wall_top.value         = false;
+    }
+
     PerimeterGenerator g(
         // input:
         &slices,
@@ -92,8 +106,8 @@ void LayerRegion::make_perimeters(const SurfaceCollection &slices, const LayerRe
         this->layer()->height,
         this->layer()->slice_z,
         this->flow(frPerimeter),
-        &region_config,
-        &this->layer()->object()->config(),
+        raft_region ? &*raft_region : &region_config,
+        &object_config,
         &print_config,
         spiral_mode,
         

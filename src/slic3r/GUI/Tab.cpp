@@ -3391,6 +3391,7 @@ void TabPrint::build()
         optgroup->append_single_option_line("raft_contact_distance", "support_settings_raft");
         optgroup->append_single_option_line("raft_airgap", "support_settings_raft");
         optgroup->append_single_option_line("raft_layer_0_z_overlap", "support_settings_raft");
+        optgroup->append_single_option_line("raft_object_first_layer_wall_optimization", "support_settings_raft");
 
         optgroup = page->new_optgroup(L("Raft Geometry"), L"param_raft");
         optgroup->append_single_option_line("raft_outline_type", "support_settings_raft");

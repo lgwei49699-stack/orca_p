@@ -743,6 +743,7 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
     // so switching modes restores the user's previous tuning.
     toggle_field("raft_layers", !use_cura_raft);
     toggle_line("raft_layers", !use_cura_raft);
+    toggle_line("raft_object_first_layer_wall_optimization", have_raft);
     toggle_line("raft_contact_distance", !use_cura_raft && have_legacy_raft && !have_support_soluble);
 
     for (const char *key : {"raft_base_layers", "raft_interface_layers", "raft_surface_layers"}) {

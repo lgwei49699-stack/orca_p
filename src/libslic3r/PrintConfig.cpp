@@ -4200,6 +4200,14 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionInt(0));
 
+    def          = this->add("raft_object_first_layer_wall_optimization", coBool);
+    def->label   = L("Optimize first layer walls above raft");
+    def->tooltip = L("On the first model layer above a raft, request at least four wall loops and disable precise wall. "
+                     "This overrides single-wall settings where space permits. Disable to use the normal wall settings.");
+    def->category = L("Raft");
+    def->mode     = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(true));
+
     // Cura-style raft is opt-in. Keep the legacy raft parameters above intact so
     // profiles created before this mode was introduced retain their exact behavior.
     def = this->add("raft_mode", coEnum);

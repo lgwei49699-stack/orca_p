@@ -13401,6 +13401,16 @@ msgid ""
 msgstr ""
 "模型会在相应层数的支撑上抬高进行打印。使用该功能通常用于打印ABS时翘曲。"
 
+msgid "Optimize first layer walls above raft"
+msgstr "筏上模型首层墙优化"
+
+msgid ""
+"On the first model layer above a raft, request at least four wall loops and disable precise wall. "
+"This overrides single-wall settings where space permits. Disable to use the normal wall settings."
+msgstr ""
+"仅对筏层上的模型第一层生效。开启后关闭精准外墙尺寸，墙层数不足 4 圈时补到 4 圈，超过 4 圈时保留原值。"
+"优先于单层墙设置，窄处按实际空间生成。关闭后沿用原工艺的墙设置。"
+
 msgid "Raft mode"
 msgstr "筏层模式"
 

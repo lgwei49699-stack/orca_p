@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:0f5f6c255396c530ff0699ef6c6dd0f135a9634f9a4633b62d8e30ee832d456f",
-  "reason": "2026-12-09 核对新增键属于 CLI 分盘变换配置，墙线继续读取对象的有效工艺。 2026-12-17 复核。新增 PrintConfig 枚举只在筏层规划阶段选择外轮廓，没有改动模型墙生成和缝隙填充，原正文适用。"
+  "source_fingerprint": "sha256:bb57a54b6372a5f1ea206465918ee7ddbec7de5d461bf46cead7a308d70423ec",
+  "reason": "2026-12-09 核对新增键属于 CLI 分盘变换配置，墙线继续读取对象的有效工艺。 2026-12-17 复核。新增 PrintConfig 枚举只在筏层规划阶段选择外轮廓，没有改动模型墙生成和缝隙填充，原正文适用。 2026-12-24 在 LayerRegion 传入局部配置，两种墙生成器使用相同的最少圈数和间距规则。"
 }
 -->
 
@@ -39,6 +39,8 @@ PerimeterGenerator 选择经典墙或 Arachne；WallToolPaths 根据边界及 be
 过短线过滤会影响模型挤出数量，不能为匹配历史 G-code 简单关闭过滤。未初始化字段造成的不稳定应修默认值，并用相同配置、构建身份与重复切片对照。
 
 ## 修改与验证
+
+`LayerRegion::make_perimeters` 在筏上模型第一层给经典墙和 Arachne 传入局部配置。开启优化时使用 `max(4, wall_loops)`，关闭精准外墙以及首层和顶面单墙限制。窄区仍受几何和线宽约束，进入螺旋走线的层保留原规则。其他层和共享配置不变。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
 
 改参数工厂和 Fill 的调用同时审阅；比较模型挤出坐标、线宽、挤出量与顺序，单看总时间不够。GUI 单位说明与 CLI 存储值需保持一致。
 
