@@ -451,16 +451,91 @@ std::pair<SupportGeneratorLayersPtr, SupportGeneratorLayersPtr> generate_interfa
     return base_and_interface_layers;
 }
 
-SupportGeneratorLayersPtr generate_raft_base(
-    const PrintObject                 &object,
-    const SupportParameters           &support_params,
-	const SlicingParameters			  &slicing_params,
-    const SupportGeneratorLayersPtr   &top_contacts,
-    const SupportGeneratorLayersPtr   &interface_layers,
-    const SupportGeneratorLayersPtr   &base_interface_layers,
-    const SupportGeneratorLayersPtr   &base_layers,
-    SupportGeneratorLayerStorage      &layer_storage)
+std::map<RaftPhase, ExPolygons> make_cura_raft_outlines(const PrintObject& object, const Polygons& contacts, const Polygons& bed)
 {
+    const auto&                     config    = object.config();
+    const auto&                     slicing   = object.slicing_parameters();
+    const auto                      type      = config.raft_outline_type.value;
+    const auto                      footprint = union_ex(contacts);
+    std::map<RaftPhase, ExPolygons> outlines;
+    for (size_t i = 0; i < slicing.raft_layers(); ++i) {
+        const RaftPhase phase = slicing.raft_phase(i);
+        if (outlines.count(phase))
+            continue;
+        const double margin = phase == RaftPhase::Base      ? config.raft_base_margin.value :
+                              phase == RaftPhase::Interface ? config.raft_interface_margin.value :
+                                                              config.raft_surface_margin.value;
+        ExPolygons   areas  = margin > 0. ? offset_ex(footprint, scale_(margin)) : footprint;
+        if (type != RaftOutlineType::Model)
+            areas = union_ex(make_raft_outline(to_polygons(areas), type, contacts));
+        outlines.emplace(phase, clip_raft_areas_to_bed(areas, bed));
+    }
+    return outlines;
+}
+
+// Support generation is complete. Keep the section just ABOVE the raft, not
+// the projection of higher branches or the flared foot at the build plate.
+// A layer may straddle the top (e.g. synchronized supports). Preserve its
+// print Z and reduce only its thickness, before flows and paths are created.
+static void land_support_on_raft(SupportGeneratorLayersPtr& layers, double top_z, Polygons& contacts)
+{
+    const auto below_top = [&](SupportGeneratorLayer* layer) {
+        if (layer->print_z <= top_z + EPSILON) {
+            // Low overhangs can be merged into the model's contact layer.
+            // Its grid polygons already include the surface margin.
+            if (layer->layer_type == SupporLayerType::TopContact && layer->overhang_polygons)
+                polygons_append(contacts, *layer->overhang_polygons);
+            return true;
+        }
+        if (layer->bottom_print_z() <= top_z + EPSILON) {
+            polygons_append(contacts, layer->polygons);
+            layer->bottom_z = top_z;
+            layer->height   = layer->print_z - top_z;
+        }
+        return false;
+    };
+    layers.erase(std::remove_if(layers.begin(), layers.end(), below_top), layers.end());
+}
+
+SupportGeneratorLayersPtr generate_raft_base(const PrintObject&            object,
+                                             const SupportParameters&      support_params,
+                                             const SlicingParameters&      slicing_params,
+                                             SupportGeneratorLayersPtr&    top_contacts,
+                                             SupportGeneratorLayersPtr&    interface_layers,
+                                             SupportGeneratorLayersPtr&    base_interface_layers,
+                                             SupportGeneratorLayersPtr&    base_layers,
+                                             SupportGeneratorLayerStorage& layer_storage)
+{
+    if (slicing_params.cura_raft_mode) {
+        Polygons contacts;
+        if (object.layer_count() > 0)
+            contacts = to_polygons(object.layers().front()->lslices);
+        // Bottom contacts rest on a model and are not raft landings.
+        for (auto* layers : {&top_contacts, &interface_layers, &base_interface_layers, &base_layers})
+            land_support_on_raft(*layers, slicing_params.raft_contact_top_z, contacts);
+
+        const auto                outlines = make_cura_raft_outlines(object, contacts, raft_printable_area(object));
+        SupportGeneratorLayersPtr raft_layers;
+        for (size_t i = 0; i < slicing_params.raft_layers(); ++i) {
+            const RaftPhase phase = slicing_params.raft_phase(i);
+            // The final surface follows the existing contact toolpath code.
+            const bool last  = i + 1 == slicing_params.raft_layers();
+            auto&      layer = layer_storage.allocate_unguarded(last                     ? SupporLayerType::TopContact :
+                                                                phase == RaftPhase::Base ? SupporLayerType::RaftBase :
+                                                                                           SupporLayerType::RaftInterface);
+            layer.print_z    = slicing_params.raft_layer_print_z(i);
+            layer.height     = slicing_params.raft_layer_height(i);
+            layer.bottom_z   = layer.print_z - layer.height;
+            layer.polygons   = to_polygons(outlines.at(phase));
+            if (last) {
+                layer.idx_object_layer_above = 0;
+                top_contacts.insert(top_contacts.begin(), &layer);
+            } else
+                raft_layers.push_back(&layer);
+        }
+        return raft_layers;
+    }
+
     // If there is brim to be generated, calculate the trimming regions.
     Polygons brim;
     if (object.has_brim()) {
@@ -496,11 +571,7 @@ SupportGeneratorLayersPtr generate_raft_base(
     // How much to inflate the support columns to be stable. This also applies to the 1st layer, if no raft layers are to be printed.
     const double inflate_distance_fine = slicing_params.raft_layers() > 1 ? 0.5 : EPSILON;
     const float inflate_factor_fine = float(scale_(inflate_distance_fine));
-    // In Cura mode the contact outline already contains Surface margin. Apply
-    // only the remaining delta so Base margin remains absolute, not cumulative.
-    const double first_layer_expansion = slicing_params.cura_raft_mode ?
-        std::max(0., object.config().raft_base_margin.value - object.config().raft_surface_margin.value) :
-        object.config().raft_first_layer_expansion.value;
+    const double first_layer_expansion = object.config().raft_first_layer_expansion.value;
     const float inflate_factor_1st_layer = std::max(0.f, float(scale_(first_layer_expansion)) - inflate_factor_fine);
     SupportGeneratorLayer       *contacts         = top_contacts         .empty() ? nullptr : top_contacts         .front();
     SupportGeneratorLayer       *interfaces       = interface_layers     .empty() ? nullptr : interface_layers     .front();
@@ -551,43 +622,6 @@ SupportGeneratorLayersPtr generate_raft_base(
         if (! interface_polygons.empty()) {
             // Merge the untrimmed columns base with the expanded raft interface, to be used for the support base and interface.
             base = union_(base, interface_polygons);
-        }
-        if (slicing_params.cura_raft_mode) {
-            // The final Surface layer is emitted by top_contact_layers(). Generate
-            // every preceding Base / Interface / Surface layer from the resolved
-            // phase schedule so their physical Z and heights no longer depend on
-            // the legacy base/interface split.
-            const size_t generated_layer_count = slicing_params.raft_layers() - 1;
-            for (size_t layer_id = 0; layer_id < generated_layer_count; ++layer_id) {
-                const RaftPhase phase = slicing_params.raft_phase(layer_id);
-                SupportGeneratorLayer &new_layer = layer_id == 0 ?
-                    layer_storage.allocate(SupporLayerType::RaftBase) :
-                    layer_storage.allocate_unguarded(phase == RaftPhase::Base ? SupporLayerType::RaftBase : SupporLayerType::RaftInterface);
-                raft_layers.push_back(&new_layer);
-                new_layer.print_z = slicing_params.raft_layer_print_z(layer_id);
-                new_layer.height = slicing_params.raft_layer_height(layer_id);
-                new_layer.bottom_z = new_layer.print_z - new_layer.height;
-
-                if (layer_id == 0) {
-                    first_layer = union_(std::move(first_layer), base);
-                    new_layer.polygons = inflate_factor_1st_layer > 0 ? expand(first_layer, inflate_factor_1st_layer) : first_layer;
-                } else if (phase == RaftPhase::Base) {
-                    new_layer.polygons = inflate_factor_1st_layer > 0 ? expand(base, inflate_factor_1st_layer) : base;
-                } else {
-                    const double phase_margin = phase == RaftPhase::Interface ? object.config().raft_interface_margin.value :
-                                                                               object.config().raft_surface_margin.value;
-                    const double relative_margin = phase_margin - object.config().raft_surface_margin.value - inflate_distance_fine;
-                    if (relative_margin > EPSILON)
-                        new_layer.polygons = expand(interface_polygons, scaled<float>(relative_margin));
-                    else if (relative_margin < -EPSILON)
-                        new_layer.polygons = shrink(interface_polygons, scaled<float>(-relative_margin));
-                    else
-                        new_layer.polygons = interface_polygons;
-                    // FIXME: Existing support code stores columns in contact_polygons.
-                    new_layer.contact_polygons = std::make_unique<Polygons>(columns);
-                }
-            }
-            return raft_layers;
         }
         // Do not add the raft contact layer, only add the raft layers below the contact layer.
         // Insert the 1st layer.
@@ -1638,45 +1672,13 @@ SupportGeneratorLayersPtr generate_support_layers(
     std::sort(layers_sorted.begin(), layers_sorted.end());
     layers_sorted.erase(std::unique(layers_sorted.begin(), layers_sorted.end()), layers_sorted.end());
 
-    // Both normal and Organic supports pass here, after every raft expansion
-    // and before generating perimeters / infill, including the final contact layer.
-    if (object.has_raft()) {
-        const Polygons bed          = raft_printable_area(object);
-        const auto&    slicing      = object.slicing_parameters();
-        const auto     outline_type = object.config().raft_outline_type.value;
-        const auto     is_raft      = [&slicing](const SupportGeneratorLayer& layer) {
-            return layer.layer_type == SupporLayerType::RaftBase || layer.layer_type == SupporLayerType::RaftInterface ||
-                   (layer.layer_type == SupporLayerType::TopContact && is_approx(layer.print_z, slicing.raft_contact_top_z));
-        };
-        Polygons contacts;
-        if (slicing.cura_raft_mode && outline_type == RaftOutlineType::Rectangle && object.layer_count() > 0) {
-            contacts = to_polygons(object.layers().front()->lslices);
-            // Preserve support landings as well as model feet. The first
-            // non-raft support layer may start directly on the raft top.
-            for (const auto* layer : layers_sorted) {
-                if (!is_raft(*layer) && layer->bottom_print_z() <= slicing.raft_contact_top_z + EPSILON)
-                    polygons_append(contacts, layer->polygons);
-                if (layer->layer_type == SupporLayerType::RaftInterface && layer->contact_polygons)
-                    polygons_append(contacts, *layer->contact_polygons);
-            }
-        }
+    // The Cura outlines have already been clipped by make_cura_raft_outlines.
+    if (object.has_raft() && !object.slicing_parameters().cura_raft_mode) {
+        const Polygons bed = raft_printable_area(object);
         for (SupportGeneratorLayer* layer : layers_sorted) {
             if (layer->print_z > object.slicing_parameters().raft_contact_top_z + EPSILON)
                 continue;
             const bool had_polygons = !layer->polygons.empty();
-            if (had_polygons && slicing.cura_raft_mode && outline_type != RaftOutlineType::Model && is_raft(*layer)) {
-                // Reserve support columns that already pass through this layer.
-                // Only the new area may be trimmed; keep the original bearing surface.
-                Polygons envelope = make_raft_outline(layer->polygons, outline_type, contacts);
-                Polygons occupied;
-                if (layer->layer_type == SupporLayerType::RaftInterface && layer->contact_polygons)
-                    occupied = *layer->contact_polygons;
-                for (const auto* other : layers_sorted)
-                    if (!is_raft(*other) && other->bottom_print_z() < layer->print_z - EPSILON &&
-                        other->print_z > layer->bottom_print_z() + EPSILON)
-                        polygons_append(occupied, other->polygons);
-                layer->polygons = occupied.empty() ? std::move(envelope) : union_(layer->polygons, diff(envelope, occupied));
-            }
             layer->polygons         = intersection(layer->polygons, bed);
             if (had_polygons && layer->polygons.empty() &&
                 (layer->layer_type == SupporLayerType::RaftBase || layer->layer_type == SupporLayerType::RaftInterface ||
@@ -1809,103 +1811,56 @@ void generate_support_toolpaths(
 
             std::unique_ptr<Fill> filler_interface = std::unique_ptr<Fill>(Fill::new_from_type(
                 support_params.cura_raft_mode ? support_params.raft_fill_pattern(raft_phase) : support_params.raft_interface_fill_pattern));
-            std::unique_ptr<Fill> filler_support = std::unique_ptr<Fill>(Fill::new_from_type(
-                support_params.cura_raft_mode && raft_phase == RaftPhase::Base ? support_params.raft_fill_pattern(raft_phase) :
-                                                                                support_params.base_fill_pattern));
             filler_interface->set_bounding_box(support_params.cura_raft_mode ? bbox_raft : bbox_object);
-            filler_support->set_bounding_box(support_params.cura_raft_mode ? bbox_raft : bbox_object);
 
-            // Print the tree supports cutting through the raft with the exception of the 1st layer, where a full support layer will be printed below
-            // both the raft and the trees.
-            // Trim the raft layers with the tree polygons.
-            const Polygons &tree_polygons =
-                support_layer_id > 0 && support_layer_id < intermediate_layers.size() && is_approx(intermediate_layers[support_layer_id]->print_z, support_layer.print_z) ?
-                intermediate_layers[support_layer_id]->polygons : Polygons();
-
-            // Print the support base below the support columns, or the support base for the support columns plus the contacts.
-            if (support_layer_id > 0) {
-                const Polygons &to_infill_polygons = (support_layer_id < slicing_params.base_raft_layers) ?
-                    raft_layer.polygons :
-                    //FIXME misusing contact_polygons for support columns.
-                    ((raft_layer.contact_polygons == nullptr) ? Polygons() : *raft_layer.contact_polygons);
-                // Trees may cut through the raft layers down to a print bed.
-                const bool cura_base_phase = support_params.cura_raft_mode && raft_phase == RaftPhase::Base;
-                Flow flow = cura_base_phase ? support_params.raft_flow(raft_phase) :
-                                              Flow(float(support_params.support_material_flow.width()), float(raft_layer.height),
-                                                   support_params.support_material_flow.nozzle_diameter());
+            // Only legacy rafts print support columns through the interface.
+            const Polygons& tree_polygons = !support_params.cura_raft_mode && support_layer_id > 0 &&
+                                                    support_layer_id < intermediate_layers.size() &&
+                                                    is_approx(intermediate_layers[support_layer_id]->print_z, support_layer.print_z) ?
+                                                intermediate_layers[support_layer_id]->polygons :
+                                                Polygons();
+            if (!support_params.cura_raft_mode && support_layer_id > 0) {
+                const Polygons& to_infill = support_layer_id < slicing_params.base_raft_layers ? raft_layer.polygons :
+                                            raft_layer.contact_polygons                        ? *raft_layer.contact_polygons :
+                                                                                                 Polygons();
+                const Flow      flow(float(support_params.support_material_flow.width()), float(raft_layer.height),
+                                     support_params.support_material_flow.nozzle_diameter());
                 assert(!raft_layer.bridging);
-                if (! to_infill_polygons.empty()) {
-                    const size_t entity_begin = support_layer.support_fills.entities.size();
-                    Fill *filler = filler_support.get();
-                    filler->angle = support_params.cura_raft_mode ? support_params.raft_layer_angle(support_layer_id) :
-                                                                   support_params.raft_angle_base;
-                    const coordf_t density = cura_base_phase ? support_params.raft_density(raft_phase) : support_params.support_density;
-                    filler->spacing = cura_base_phase ? support_params.raft_pattern_spacing(raft_phase) :
-                                                        support_params.support_material_flow.spacing();
-                    filler->link_max_length = coord_t(scale_(filler->spacing * link_max_length_factor / density));
-                    fill_expolygons_with_sheath_generate_paths(
-                        // Destination
-                        support_layer.support_fills.entities,
-                        // Regions to fill
-                        tree_polygons.empty() ? to_infill_polygons : diff(to_infill_polygons, tree_polygons),
-                        // Filler and its parameters
-                        filler, float(density),
-                        // Extrusion parameters
-                        ExtrusionRole::erSupportMaterial, flow,
-                        support_params,
-                        cura_base_phase ? support_params.raft_wall_count(raft_phase) : size_t(support_params.with_sheath), false,
-                        cura_base_phase ? support_params.raft_flow_ratio(raft_phase) : 1.,
-                        cura_base_phase ? support_params.raft_fill_pattern(raft_phase) : ipRectilinear);
-                    if (support_params.cura_raft_mode) {
-                        const ExPolygons areas = union_ex(tree_polygons.empty() ? to_infill_polygons :
-                                                                                  diff(to_infill_polygons, tree_polygons));
-                        if (cura_base_phase) {
-                            support_layer.mark_raft_entities(entity_begin);
-                            support_layer.raft_geometry_outline = areas;
-                        } else
-                            support_layer.raft_support_outline = areas;
-                    }
+                if (!to_infill.empty()) {
+                    std::unique_ptr<Fill> support(Fill::new_from_type(support_params.base_fill_pattern));
+                    support->set_bounding_box(bbox_object);
+                    support->angle           = support_params.raft_angle_base;
+                    support->spacing         = support_params.support_material_flow.spacing();
+                    support->link_max_length = coord_t(scale_(support->spacing * link_max_length_factor / support_params.support_density));
+                    fill_expolygons_with_sheath_generate_paths(support_layer.support_fills.entities,
+                                                               tree_polygons.empty() ? to_infill : diff(to_infill, tree_polygons),
+                                                               support.get(), float(support_params.support_density),
+                                                               ExtrusionRole::erSupportMaterial, flow, support_params,
+                                                               size_t(support_params.with_sheath), false);
                 }
-                if (! tree_polygons.empty())
-                    tree_supports_generate_paths(support_layer.support_fills.entities, tree_polygons, flow, support_params,
-                                                 cura_base_phase ? support_params.raft_flow_ratio(raft_phase) : 1.);
-                if (support_params.cura_raft_mode) {
-                    support_layer.raft_entity_flags.resize(support_layer.support_fills.entities.size(), 0);
-                    support_layer.raft_support_outline = union_ex(support_layer.raft_support_outline, tree_polygons);
-                }
+                if (!tree_polygons.empty())
+                    tree_supports_generate_paths(support_layer.support_fills.entities, tree_polygons, flow, support_params);
             }
 
-            Fill *filler = filler_interface.get();
-            Flow  flow = support_params.first_layer_flow;
+            Fill* filler  = filler_interface.get();
+            Flow  flow    = support_params.first_layer_flow;
             float density = 0.f;
-            if (support_layer_id == 0) {
-                // Base flange.
-                filler->angle = support_params.cura_raft_mode ? support_params.raft_layer_angle(support_layer_id) :
-                                                               support_params.raft_angle_1st_layer;
-                if (support_params.cura_raft_mode) {
-                    flow = support_params.raft_flow(raft_phase);
-                    filler->spacing = support_params.raft_pattern_spacing(raft_phase);
-                    density = float(support_params.raft_density(raft_phase));
-                } else {
-                    filler->spacing = support_params.first_layer_flow.spacing();
-                    density = float(config.raft_first_layer_density.value * 0.01);
-                }
+            if (support_params.cura_raft_mode) {
+                filler->angle   = support_params.raft_layer_angle(support_layer_id);
+                filler->spacing = support_params.raft_pattern_spacing(raft_phase);
+                flow            = support_params.raft_flow(raft_phase);
+                density         = float(support_params.raft_density(raft_phase));
+            } else if (support_layer_id == 0) {
+                filler->angle   = support_params.raft_angle_1st_layer;
+                filler->spacing = support_params.first_layer_flow.spacing();
+                density         = float(config.raft_first_layer_density.value * 0.01);
             } else if (support_layer_id >= slicing_params.base_raft_layers) {
-                filler->angle = support_params.cura_raft_mode ? support_params.raft_layer_angle(support_layer_id) :
-                                                               support_params.raft_interface_angle(support_layer.interface_id());
-                // We don't use $base_flow->spacing because we need a constant spacing
-                // value that guarantees that all layers are correctly aligned.
-                assert(! raft_layer.bridging);
-                if (support_params.cura_raft_mode) {
-                    flow = support_params.raft_flow(raft_phase);
-                    filler->spacing = support_params.raft_pattern_spacing(raft_phase);
-                    density = float(support_params.raft_density(raft_phase));
-                } else {
-                    filler->spacing = support_params.support_material_flow.spacing();
-                    flow = Flow(float(support_params.raft_interface_flow.width()), float(raft_layer.height),
-                                support_params.raft_interface_flow.nozzle_diameter());
-                    density = float(support_params.raft_interface_density);
-                }
+                assert(!raft_layer.bridging);
+                filler->angle   = support_params.raft_interface_angle(support_layer.interface_id());
+                filler->spacing = support_params.support_material_flow.spacing();
+                flow            = Flow(float(support_params.raft_interface_flow.width()), float(raft_layer.height),
+                                       support_params.raft_interface_flow.nozzle_diameter());
+                density         = float(support_params.raft_interface_density);
             } else
                 continue;
             filler->link_max_length = coord_t(scale_(filler->spacing * link_max_length_factor / density));
@@ -1928,8 +1883,7 @@ void generate_support_toolpaths(
                 support_params.cura_raft_mode ? support_params.raft_fill_pattern(raft_phase) : ipRectilinear);
             if (support_params.cura_raft_mode) {
                 support_layer.mark_raft_entities(entity_begin);
-                support_layer.raft_geometry_outline = union_ex(tree_polygons.empty() ? raft_layer.polygons :
-                                                                                       diff(raft_layer.polygons, tree_polygons));
+                support_layer.raft_geometry_outline = union_ex(raft_layer.polygons);
             }
         }
     });

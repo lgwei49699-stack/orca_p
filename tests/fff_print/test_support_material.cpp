@@ -785,12 +785,6 @@ TEST_CASE("Cura V1 raft validates phase geometry against its active nozzle", "[S
         config.set_key_value("initial_layer_line_width", new ConfigOptionFloatOrPercent(0.2, false));
         expected_key = "initial_layer_line_width";
     }
-    SECTION("normal raft rejects a Base margin that cannot be represented exactly")
-    {
-        config.set("raft_base_margin", 1.4);
-        config.set("raft_surface_margin", 1.0);
-        expected_key = "raft_base_margin";
-    }
     SECTION("base line spacing below resolver epsilon is not silently treated as Auto")
     {
         config.set("raft_base_line_spacing", EPSILON * 0.5);
@@ -921,10 +915,10 @@ TEST_CASE("Cura V1 raft accepts safe explicit spacing and representable margins"
     {
         config.set("raft_surface_line_spacing", 0.3);
     }
-    SECTION("normal Base margin accepts the exact representable boundary")
+    SECTION("normal raft phases can use equal or closely spaced absolute margins")
     {
         config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stNormal));
-        config.set("raft_base_margin", 1.5);
+        config.set("raft_base_margin", GENERATE(1., 1.4, 1.5));
         config.set("raft_surface_margin", 1.0);
     }
     SECTION("tree raft accepts a Base margin smaller than Surface")
@@ -2871,14 +2865,31 @@ SCENARIO("SupportMaterial: support_layers_z and contact_distance", "[SupportMate
 	};
 
     GIVEN("A print object having one modelObject") {
+        // Fixed placement keeps the no-raft control independent of automatic
+        // arrangement. Use the current Orca keys for the requested heights.
+        Model model;
+        auto* object = model.add_object();
+        object->add_volume(std::move(mesh));
+        object->add_instance()->set_offset(Vec3d(42., 55., 0.));
+        object->ensure_on_bed();
+        auto slice = [&](Print& print, double first_height, bool independent) {
+            DynamicPrintConfig config = raft_bed_test_config();
+            config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::Legacy));
+            config.set("raft_layers", 0);
+            config.set("enable_support", true);
+            config.set("support_on_build_plate_only", false);
+            config.set("bridge_no_support", false);
+            config.set("max_bridge_length", 0.);
+            config.set("initial_layer_print_height", first_height);
+            config.set_key_value("initial_layer_line_width", new ConfigOptionFloatOrPercent(0.5, false));
+            config.set("independent_support_layer_height", independent);
+            process_raft_bed_test(print, model, config);
+            REQUIRE_FALSE(print.objects().front()->has_raft());
+            REQUIRE_FALSE(print.objects().front()->support_layers().empty());
+        };
         WHEN("First layer height = 0.4") {
 			Slic3r::Print print;
-			Slic3r::Test::init_and_process_print({ mesh }, print, {
-				{ "support_material",	1 },
-				{ "layer_height",		0.2 },
-				{ "first_layer_height", 0.4 },
-                { "dont_support_bridges", false },
-			});
+            slice(print, 0.4, true);
 			bool a, b, c, d;
             check(print, a, b, c, d);
             THEN("First layer height is honored")					{ REQUIRE(a == true); }
@@ -2888,12 +2899,7 @@ SCENARIO("SupportMaterial: support_layers_z and contact_distance", "[SupportMate
         }
         WHEN("Layer height = 0.2 and, first layer height = 0.3") {
 			Slic3r::Print print;
-			Slic3r::Test::init_and_process_print({ mesh }, print, {
-				{ "support_material",	1 },
-				{ "layer_height",		0.2 },
-				{ "first_layer_height", 0.3 },
-                { "dont_support_bridges", false },
-            });
+            slice(print, 0.3, true);
             bool a, b, c, d;
             check(print, a, b, c, d);
             THEN("First layer height is honored")					{ REQUIRE(a == true); }
@@ -2901,14 +2907,9 @@ SCENARIO("SupportMaterial: support_layers_z and contact_distance", "[SupportMate
             THEN("No layers thicker than nozzle diameter")			{ REQUIRE(c == true); }
 //            THEN("Layers above top surfaces are spaced correctly")	{ REQUIRE(d == true); }
         }
-        WHEN("Layer height = nozzle_diameter[0]") {
+        WHEN("Synchronized support layers and first layer height = 0.3") {
 			Slic3r::Print print;
-			Slic3r::Test::init_and_process_print({ mesh }, print, {
-				{ "support_material",	1 },
-				{ "layer_height",		0.2 },
-				{ "first_layer_height", 0.3 },
-                { "dont_support_bridges", false },
-            });
+            slice(print, 0.3, false);
             bool a, b, c, d;
             check(print, a, b, c, d);
             THEN("First layer height is honored")					{ REQUIRE(a == true); }
@@ -3276,10 +3277,21 @@ void require_shared_rafts_are_disjoint(const Print& print)
             for (Polygon& polygon : area)
                 polygon.translate(object->instances().front().shift);
             REQUIRE(diff(area, offset(bed, scaled<float>(0.0001))).empty());
+            // The generic width check above uses square joins and flat caps.
+            // For inter-object collisions use the same rounded turns and ends
+            // as the raft planner, with no overlap tolerance.
+            ExtrusionPaths paths;
+            getExtrusionPathsFromEntity(&layer->support_fills, paths);
+            area = to_polygons(raft_extrusion_coverage(paths));
+            for (Polygon& polygon : area)
+                polygon.translate(object->instances().front().shift);
             for (const auto& previous : footprints) {
                 if (std::min(layer->print_z, previous.layer->print_z) <= std::max(layer->bottom_z(), previous.layer->bottom_z()) + EPSILON)
                     continue;
-                REQUIRE(intersection(area, previous.polygons).empty());
+                const Polygons overlap = intersection(area, previous.polygons);
+                INFO("Z=" << layer->print_z << ", previous Z=" << previous.layer->print_z
+                          << ", overlap mm2=" << Slic3r::area(overlap) * SCALING_FACTOR * SCALING_FACTOR);
+                REQUIRE(overlap.empty());
             }
             footprints.push_back({layer, std::move(area)});
         }
@@ -5715,6 +5727,150 @@ void require_supported_raft_inside_bed(const Print& print)
 }
 } // namespace
 
+TEST_CASE("Every Cura phase starts from the model and actual support landings", "[SupportMaterial][Raft][Footprint]")
+{
+    const auto   style       = GENERATE(smsGrid, smsSnug, smsTreeOrganic, smsTreeSlim);
+    const bool   independent = GENERATE(false, true);
+    const double airgap      = GENERATE(0., 0.26, 0.6);
+    CAPTURE(style, independent, airgap);
+    DynamicPrintConfig config = raft_bed_test_config();
+    config.set("raft_base_margin", 3.);
+    config.set("raft_interface_margin", 3.);
+    config.set("raft_surface_margin", 3.);
+    config.set("raft_surface_layers", 2);
+    config.set("enable_support", true);
+    config.set("independent_support_layer_height", independent);
+    config.set("raft_airgap", airgap);
+    config.set("raft_layer_0_z_overlap", 0.);
+    config.set("support_threshold_angle", 30);
+    config.set_key_value("support_style", new ConfigOptionEnum<SupportMaterialStyle>(style));
+    config.set_key_value("support_type",
+                         new ConfigOptionEnum<SupportType>(style == smsGrid || style == smsSnug ? stNormalAuto : stTreeAuto));
+    // The base alone is only 20 mm wide. Neither a projected 60 mm roof
+    // nor the temporary grid around the model is a support footprint.
+    auto post = make_cube(20., 20., 8.);
+    auto roof = make_cube(60., 60., 1.);
+    post.translate(-10.f, -10.f, 0.f);
+    roof.translate(-30.f, -30.f, 8.f);
+    post.merge(roof);
+    Model model;
+    auto* object = model.add_object();
+    object->add_volume(std::move(post));
+    object->add_instance()->set_offset(Vec3d(50., 50., 0.));
+    object->ensure_on_bed();
+
+    Print print;
+    process_raft_bed_test(print, model, config);
+    const PrintObject& printed = *print.objects().front();
+    const auto&        layers  = printed.support_layers();
+    const auto&        slicing = printed.slicing_parameters();
+    REQUIRE(slicing.raft_layers() == 4);
+    REQUIRE(layers.size() > slicing.raft_layers());
+    const auto& footprint = layers.front()->raft_geometry_outline;
+    REQUIRE_FALSE(footprint.empty());
+    REQUIRE(unscale<double>(get_extents(footprint).size().x()) > 40.);
+    for (size_t i = 0; i < slicing.raft_layers(); ++i) {
+        const SupportLayer& layer = *layers[i];
+        REQUIRE(layer.has_raft_provenance());
+        REQUIRE(layer.raft_support_outline.empty());
+        REQUIRE(tagged_raft_paths(layer.support_fills, layer.raft_entity_flags, false).empty());
+        require_same_geometry_material(layer.raft_geometry_outline, footprint);
+    }
+    ExtrusionPaths roots;
+    for (size_t i = slicing.raft_layers(); i < layers.size(); ++i) {
+        ExtrusionPaths paths;
+        getExtrusionPathsFromEntity(&layers[i]->support_fills, paths);
+        for (const auto& path : paths) {
+            const double bottom = layers[i]->print_z - double(path.height);
+            REQUIRE(bottom >= slicing.raft_contact_top_z - EPSILON);
+            if (is_approx(bottom, slicing.raft_contact_top_z)) {
+                if (style == smsGrid || style == smsSnug)
+                    REQUIRE(path.height <= slicing.max_suport_layer_height + EPSILON);
+                roots.push_back(path);
+            }
+        }
+    }
+    REQUIRE_FALSE(roots.empty());
+    REQUIRE(diff_ex(raft_extrusion_coverage(roots), footprint).empty());
+
+    config.set("enable_support", false);
+    Print no_support;
+    process_raft_bed_test(no_support, model, config);
+    const auto& plain_layers = no_support.objects().front()->support_layers();
+    REQUIRE(plain_layers.size() >= slicing.raft_layers());
+    for (size_t i = 0; i < plain_layers.size(); ++i) {
+        if (i >= slicing.raft_layers()) {
+            // Non-organic trees may allocate empty gap layers above the raft.
+            REQUIRE_FALSE(plain_layers[i]->has_extrusions());
+            continue;
+        }
+        const auto size = get_extents(plain_layers[i]->raft_geometry_outline).size();
+        REQUIRE(unscale<double>(size.x()) == Approx(26.).margin(0.01));
+        REQUIRE(unscale<double>(size.y()) == Approx(26.).margin(0.01));
+    }
+}
+
+TEST_CASE("Organic support keeps low overhangs landing directly on the Cura raft surface", "[SupportMaterial][Raft][Footprint][LowContact]")
+{
+    const bool segmented = GENERATE(false, true);
+    const bool supported = GENERATE(false, true);
+    CAPTURE(segmented, supported);
+    DynamicPrintConfig config = raft_bed_test_config();
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(stTreeAuto));
+    config.set_key_value("support_style", new ConfigOptionEnum<SupportMaterialStyle>(smsDefault));
+    config.set("enable_support", supported);
+    config.set("independent_support_layer_height", true);
+    config.set("support_top_z_distance", 0.3);
+    config.set("support_interface_top_layers", 2);
+    config.set("support_threshold_angle", 30);
+    config.set("initial_layer_print_height", 0.2);
+    config.set("raft_airgap", 0.22);
+    config.set("raft_layer_0_z_overlap", 0.1);
+    config.set("raft_interface_layers", 2);
+    config.set("raft_surface_layers", 2);
+    config.set("raft_base_margin", 6.);
+    config.set("raft_segmented", segmented);
+    config.set("raft_chunk_size", 40.);
+
+    // The second model layer projects a contact onto raft layer five, with no branch above it.
+    auto post = make_cube(20., 20., 0.2);
+    auto roof = make_cube(50., 50., 1.);
+    post.translate(-10.f, -10.f, 0.f);
+    roof.translate(-25.f, -25.f, 0.2f);
+    post.merge(roof);
+    Model model;
+    auto* object = model.add_object();
+    object->add_volume(std::move(post));
+    object->add_instance()->set_offset(Vec3d(50., 50., 0.));
+    object->ensure_on_bed();
+
+    Print print;
+    process_raft_bed_test(print, model, config);
+    const PrintObject& printed = *print.objects().front();
+    const auto&        layers  = printed.support_layers();
+    REQUIRE(printed.slicing_parameters().raft_layers() == 5);
+    REQUIRE(layers.size() >= 5);
+    REQUIRE(layers[4]->print_z == Approx(printed.slicing_parameters().raft_contact_top_z));
+    const auto material = union_ex(layers[4]->support_fills.polygons_covered_by_width());
+    REQUIRE_FALSE(material.empty());
+    // Probe actual raft extrusion under the ledge, away from the post and central cuts.
+    for (double x : {-20., 20.}) {
+        const ExPolygons probe{clearance_rectangle(x - 2., 15., x + 2., 19.)};
+        const bool       covered = !intersection_ex(material, probe).empty();
+        REQUIRE(covered == supported);
+    }
+
+    // Each phase expands the raw footprint once, even with only the model contact.
+    const std::array<double, 5> margins{6., 2.5, 2.5, 2., 2.};
+    for (size_t i = 0; i < margins.size(); ++i) {
+        CAPTURE(i);
+        const double expected = (supported ? 50. : 20.) + 2. * margins[i];
+        const auto   size     = get_extents(layers[i]->raft_geometry_outline).size();
+        REQUIRE(unscale<double>(size.x()) == Approx(expected).margin(supported ? 1. : 0.01));
+        REQUIRE(unscale<double>(size.y()) == Approx(expected).margin(supported ? 1. : 0.01));
+    }
+}
+
 TEST_CASE("Support generators label raft paths and preserve ordinary supports during geometry enhancement",
           "[SupportMaterial][Raft][Geometry][Supported]")
 {
@@ -5891,7 +6047,7 @@ TEST_CASE("Raft masks use each support path height instead of the layer's deepes
     }
 }
 
-TEST_CASE("Tilted Grid-supported cube keeps raft enhancement with modulated contact paths",
+TEST_CASE("Tilted Grid-supported cube lands on the enhanced raft without penetrating the top",
           "[SupportMaterial][Raft][Geometry][Supported][Height]")
 {
     const double bed_size   = GENERATE(100., 180.);
@@ -5936,7 +6092,7 @@ TEST_CASE("Tilted Grid-supported cube keeps raft enhancement with modulated cont
     process_raft_bed_test(print, model, config);
     const PrintObject&          printed           = *print.objects().front();
     size_t                      enhanced          = 0;
-    bool                        modulated_contact = false;
+    bool                        lands_on_raft     = false;
     const double                raft_top          = printed.slicing_parameters().raft_contact_top_z;
     std::vector<ExtrusionPaths> original, ordinary;
     for (const SupportLayer* layer : printed.support_layers()) {
@@ -5952,14 +6108,13 @@ TEST_CASE("Tilted Grid-supported cube keeps raft enhancement with modulated cont
             REQUIRE_FALSE(tagged_raft_paths(layer->support_fills, layer->raft_entity_flags, true).empty());
         } else
             getExtrusionPathsFromEntity(&layer->support_fills, ordinary.back());
-        bool above = false, below = false;
         for (const auto& path : ordinary.back()) {
-            above |= layer->print_z - double(path.height) >= raft_top - EPSILON;
-            below |= layer->print_z - double(path.height) < raft_top - EPSILON;
+            const double bottom = layer->print_z - double(path.height);
+            REQUIRE(bottom >= raft_top - EPSILON);
+            lands_on_raft |= is_approx(bottom, raft_top);
         }
-        modulated_contact |= above && below;
     }
-    REQUIRE(modulated_contact);
+    REQUIRE(lands_on_raft);
     REQUIRE(enhanced == printed.slicing_parameters().raft_layers());
     // Compare actual physical intervals across different support print Zs.
     for (const SupportLayer* layer : printed.support_layers()) {

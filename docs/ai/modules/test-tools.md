@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:e9dc271fc88b2c7e4ba5e285b23a69c4294e6a909dadeb54bcc72d6993eaa082",
-  "reason": "2026-12-09 扩展共享垫层准备测试，核对关闭后清理共享标记并保留独立占位。 2026-12-17 复核。增加云工艺比较基准的隔离回归，沿用现有 Catch2 测试目标。 2026-12-24 增加 RaftObjectWalls 测试，复用合成方块检查筏层、墙生成器和开关切换。"
+  "source_fingerprint": "sha256:9733c9e7ece97d9d2f2994f0493a775c810545e89cdba758f09a9aea913aefe3",
+  "reason": "2026-12-09 扩展共享垫层准备测试，核对关闭后清理共享标记并保留独立占位。 2026-12-17 复核。增加云工艺比较基准的隔离回归，沿用现有 Catch2 测试目标。 2026-12-24 增加 RaftObjectWalls 测试，复用合成方块检查筏层、墙生成器和开关切换。 2026-12-25 按实际出料覆盖检查五层轮廓、低悬挑和各类支撑。"
 }
 -->
 
@@ -294,6 +294,8 @@ Thingi10K 下载工具只用 Python 3.9+ 标准库，固定官方 Hugging Face �
 
 ## 修改与验证
 
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
+
 `fff_print_tests` 的 `[RaftObjectWalls]` 用合成方块对照传统与 Cura V1、经典与 Arachne，检查切换后重新生成、四圈下限、较大墙数、精准间距恢复和无筏回退。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
 
 `libslic3r_tests "[CloudBaseline]"` 使用隔离的 EPONE 用户目录核查工艺选中项与导入目标不同时的快照，以及修改、还原、替换、另存为、缺失目标和云端保存成功后的比较。实际按钮显示与云服务交互另见[GUI 验证步骤](../validation/2026-10-24-epone-cloud-preset-roundtrip.md)。
@@ -380,6 +382,8 @@ Windows GUI 采集在 2026-10-09 收到同事现场 JSON：64 位 Windows PowerS
 打包子进程 PATH 中的 spctl/xattr/sudo
 替身记录调用并失败，要求没有调用记录，防止把说明命令变成自动操作；不实际关闭 Gatekeeper，
 不把内容及签名完整性检查当成目标系统的首次启动放行验证。
+
+筏层 `[Raft][Footprint]` 用同一悬挑件对比 Grid、Snug、Organic、Slim 和关闭支撑的结果，交叉检查独立或同步层高与 0、0.26、0.6 mm 气隙。等外扩时各阶段名义轮廓应一致，独立支撑不得穿入筏层。共享区域按挤出圆头检查重叠，平台边界另按整线宽检查。无筏层带孔件固定在平台内，保留原支撑层高断言。 `[LowContact]` 用首层 20 mm、第二层 50 mm 的台阶，交叉验证默认树状支撑和分块开关。检查两侧台阶下的实际出料，避免以切片成功代替覆盖验证。
 
 筏层 `[RaftGap]` 以小立方体和气隙内普通支撑路径构造误报，检查处理及导出阶段。
 删除接触路径、来源标记、模型首层/中部路径、移动模型首层以及切回 legacy 均有负例，

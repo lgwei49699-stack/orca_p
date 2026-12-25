@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:b2e2b030b3a9ab41d5c5515e9cea84af366a71e7ab3cff527643419ff099f12b",
-  "reason": "2026-12-09 新增分盘开关英文标签和 CLI 说明，简体中文译文已通过 msgfmt 并在构建树资源中核对。 2026-12-17 复核。默认轮廓使用独立的 Orca-style 翻译，第三项与提示统一改为倒角矩形（Chamfered Rectangle）。 2026-12-24 新增筏上模型首层墙优化的中英文名称与提示，检查 gettext 目录。"
+  "source_fingerprint": "sha256:1dff9cb4fd5eba1de872bb63453b81a327c0fb825887c744e39cfeb968b55f1a",
+  "reason": "2026-12-09 新增分盘开关英文标签和 CLI 说明，简体中文译文已通过 msgfmt 并在构建树资源中核对。 2026-12-17 复核。默认轮廓使用独立的 Orca-style 翻译，第三项与提示统一改为倒角矩形（Chamfered Rectangle）。 2026-12-24 新增筏上模型首层墙优化的中英文名称与提示，检查 gettext 目录。 2026-12-25 同步支撑落脚区和各阶段独立外扩的简体中文提示。"
 }
 -->
 
@@ -64,7 +64,7 @@ MeshLib 本机评估 CLI 帮助移除worker路径，说明同进程SDK、协作�
 
 ## 配置与约束
 
-“筏层轮廓类型”对应 Raft outline type，选项为 Orca 风格、Cura 风格、倒角矩形。第一项独立翻译 Orca-style，其他界面的 Model 仍显示“模型”。第三项英文为 Chamfered Rectangle，提示说明在空间允许时将四角切出 45° 斜边。
+“筏层轮廓类型”对应 Raft outline type，选项为 Orca 风格、Cura 风格、倒角矩形。第一项独立翻译 Orca-style，其他界面的 Model 仍显示“模型”。第三项英文为 Chamfered Rectangle，提示说明在空间允许时将四角切出 45° 斜边。轮廓及三个阶段的外扩提示均说明取模型首层和支撑落脚区。
 
 云预设按机器隔离新增跨机型覆盖保护和未绑定机型的英文原文及简中翻译：前者引导使用“另存为”保留原参数，后者拒绝缺少机器绑定的云工艺。保留修复 CLI 既有翻译；msgfmt 通过不能代替真实弹窗中英文排版验收。
 
@@ -79,6 +79,8 @@ MeshLib 本机评估 CLI 帮助移除worker路径，说明同进程SDK、协作�
 缺翻译通常回退英文，格式占位符不匹配则可能运行出错；fuzzy 条目不代表翻译一定被发布。不能批量覆盖无关语言消除检查噪声。
 
 ## 修改与验证
+
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 
 纹理修复选择、显式失败提示、当前盘/全部盘修复菜单和 CLI texture-repair 参数已同步英文原文及简中；其他语言沿用英文回退。本轮 msgfmt 检查与真实 GUI 手测分列于[当前交接](../validation/2026-10-31-cgal-621-upgrade.md)。
 

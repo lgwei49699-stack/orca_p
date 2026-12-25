@@ -4294,9 +4294,10 @@ void PrintConfigDef::init_fff_params()
     def                = this->add("raft_outline_type", coEnum);
     def->label         = L("Raft outline type");
     def->category      = L("Raft");
-    def->tooltip       = L("Orca-style follows the model footprint. Cura-style encloses the footprint with straight edges. "
-                     "Chamfered Rectangle aligns with the print bed and cuts each corner at 45 degrees where space permits. "
-                     "Both enclosing shapes fill holes and gaps between parts of the same object.");
+    def->tooltip       = L("The footprint combines the first model layer and the areas where supports meet the raft. "
+                                 "Orca-style follows this outline. Cura-style encloses it with straight edges. "
+                                 "Chamfered Rectangle aligns with the print bed and cuts each corner at 45 degrees where space permits. "
+                                 "Both enclosing shapes fill holes and gaps between parts of the same object.");
     def->enum_keys_map = &ConfigOptionEnum<RaftOutlineType>::get_enum_values();
     def->enum_values   = {"model", "cura", "rectangle"};
     def->enum_labels   = {L("Orca-style"), L("Cura-style"), L("Chamfered Rectangle")};
@@ -4363,7 +4364,8 @@ void PrintConfigDef::init_fff_params()
     add_cura_raft_int("raft_base_wall_count", L("Raft base wall count"),
                       L("Number of contours around the linear Base pattern."), L("walls"), 0, 100, 4, comAdvanced);
     add_cura_raft_float("raft_base_margin", L("Raft base margin"),
-                        L("Additional XY margin around the model footprint for the Raft Base phase."), "mm", 0.0, 100.0, 3.0, comAdvanced);
+                        L("XY margin around the first model layer and support bases for the Raft Base phase."), "mm", 0.0, 100.0, 3.0,
+                        comAdvanced);
 
     add_cura_raft_auto_float("raft_interface_layer_height", L("Raft middle thickness"),
                              L("Thickness of each Middle layer. Zero automatically derives it from the nozzle and normal-layer "
@@ -4391,7 +4393,8 @@ void PrintConfigDef::init_fff_params()
     add_cura_raft_int("raft_interface_wall_count", L("Raft middle wall count"),
                       L("Number of contours around the linear Middle pattern."), L("walls"), 0, 100, 0, comAdvanced);
     add_cura_raft_float("raft_interface_margin", L("Raft middle margin"),
-                        L("Additional XY margin around the model footprint for the Middle phase."), "mm", 0.0, 100.0, 1.0, comAdvanced);
+                        L("XY margin around the first model layer and support bases for the Middle phase."), "mm", 0.0, 100.0, 1.0,
+                        comAdvanced);
 
     add_cura_raft_auto_float("raft_surface_layer_height", L("Raft top thickness"),
                              L("Thickness of each dense Top layer. Zero automatically derives it from the normal model layer "
@@ -4418,7 +4421,8 @@ void PrintConfigDef::init_fff_params()
     add_cura_raft_int("raft_surface_wall_count", L("Raft top wall count"),
                       L("Number of contours around the dense Top pattern."), L("walls"), 0, 100, 0, comAdvanced);
     add_cura_raft_float("raft_surface_margin", L("Raft top margin"),
-                        L("Additional XY margin around the model footprint for the Top phase."), "mm", 0.0, 100.0, 1.0, comAdvanced);
+                        L("XY margin around the first model layer and support bases for the Top phase."), "mm", 0.0, 100.0, 1.0,
+                        comAdvanced);
 
     def = this->add("resolution", coFloat);
     def->label = L("Resolution");

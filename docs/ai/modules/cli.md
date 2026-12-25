@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:da10a76c50347c111a3d820e53c6554edbe159761a7425c3338078aca0c43d8e",
-  "reason": "2026-12-09 注册分盘专用开关并核对单盘、多盘、来源组和颜色入口的选项传递。 2026-12-17 复核。实测筏层轮廓的 CLI 直接传参、工艺 JSON 和 3MF 覆盖，补充命令行示例。 2026-12-24 命令行加载工艺后沿用共享的筏上首层墙规则，无专用运行时分支。"
+  "source_fingerprint": "sha256:3bf87f93b17d05c7178abb57358c5cf8e6a5adc9b7dd0c9cdeaab3c4d4526dd4",
+  "reason": "2026-12-09 注册分盘专用开关并核对单盘、多盘、来源组和颜色入口的选项传递。 2026-12-17 复核。实测筏层轮廓的 CLI 直接传参、工艺 JSON 和 3MF 覆盖，补充命令行示例。 2026-12-24 命令行加载工艺后沿用共享的筏上首层墙规则，无专用运行时分支。 2026-12-25 CLI 读取各阶段独立外扩，等外扩和支撑对照由共同切片逻辑处理。"
 }
 -->
 
@@ -107,7 +107,7 @@ mkdir -p out
 
 ## 配置与约束
 
-筏层轮廓可由 `--load-settings` 加载工艺 JSON 中的 `raft_mode` 和 `raft_outline_type`，也可直接传入 `--raft-mode cura_v1 --raft-outline-type rectangle`。同一全局参数的优先级为命令行、工艺 JSON、3MF 工程。轮廓可选 `model`（默认 Orca 风格）、`cura`（Cura 风格）、`rectangle`（倒角矩形）。传统筏层不使用该设置。分块独立控制，例如 `--raft-segmented 1 --raft-chunk-size 40 --raft-chunk-gap 0.8`。见[验证记录](../validation/2026-12-17-cura-raft-outline.md)。
+筏层轮廓可由 `--load-settings` 加载工艺 JSON 中的 `raft_mode` 和 `raft_outline_type`，也可直接传入 `--raft-mode cura_v1 --raft-outline-type rectangle`。同一全局参数的优先级为命令行、工艺 JSON、3MF 工程。轮廓可选 `model`（默认 Orca 风格）、`cura`（Cura 风格）、`rectangle`（倒角矩形）。传统筏层不使用该设置。Cura V1 下三个阶段都从模型首层和支撑落脚区外扩，可使用 `--raft-base-margin 3 --raft-interface-margin 3 --raft-surface-margin 3` 验证等外扩。分块独立控制，例如 `--raft-segmented 1 --raft-chunk-size 40 --raft-chunk-gap 0.8`。见[验证记录](../validation/2026-12-17-cura-raft-outline.md)。
 
 App 专用 `--model-inspection-mode basic|full` 仅随 `--check-model` 使用，可组合 `--repair-model cgal`；默认full不变。basic先统计开放边、非流形边、重复面、严格退化面、局部方向冲突，任意阳性允许一次高级；取消仅非流形边直接跳过。五项全阴性再做顶点/自交存在性查询，首次阳性用 `count=1/count_is_lower_bound=true/complete=false` 表示至少一处，不枚举完整数量；未执行项仍为null，不误报0。全部必要项阴性才通过。App高级与GUI/full共用既有单次整volume核心，内部准入与修后状态也共用上述basic规则；成功volume保留，失败volume原样保留，不另加外层分组/拆ModelVolume或CGAL中间候选。闭合但仍有缺陷明确标partial，不自动布尔合并或Mesh重建。
 
@@ -169,6 +169,8 @@ Alpha Wrap、预封口/粗化及专用 worker 已删除，基础/高级修复使
 全局 `--rotate/--rotate-x/--rotate-y/--scale` 原来作用于 volume；变换 JSON 需将实际 volume 的前后差值与实例及自动定向变换合成，不能只读取实例字段。按对象保存差值，拆色和repetitions复制时传递变换记录；不修改原有几何操作。仅在请求JSON且存在全局变换时计算volume差值。JSON导出对全局变换、左手镜像实例或有自动定向记录的对象使用实际矩阵分解，将反射方向保存在有符号scale中，正确组合实例镜像与orient；即使没有全局选项，镜像3MF也不能只输出旋转和正缩放。负号可等价归到X轴并配合旋转，不要求保持源文件的镜像轴标记；应以还原几何比较。非等比实例缩放与orient不一定可交换，必须按实际顺序组合后分解，不能直接将原缩放附在组合旋转之后；可表示的变换正确导出，产生剪切时沿用下述明确拒绝语义。普通无镜像、无定向、无全局操作的入口保持原行为。若多部件各自变换不等同于一个整体仿射变换，或分解的合成矩阵有剪切、奇异或非有限值，现有 rotation/scale 字段无法忠实表达，返回 -2 并说明原因；关闭JSON的3MF导出仍沿用原行为。单独per-model参数行为保持。该协议仅CLI提供，GUI不输出此JSON；共享工程导出保护见[格式模块](formats.md)。
 
 ## 修改与验证
+
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 
 普通纯 OBJ 多文件批次在未使用 `--model-filaments`、未进入 CGAL 修复，且普通耗材列表非空、各项均为同一非空配置路径时，才累积统一自动颜色槽，保留默认槽 1，并同步重映射后续对象/体积挤出机与涂色面。沿用首文件的既有导入配色；该默认耗材兼容分支不再由后文件覆盖全局表。不同耗材路径、空列表或空槽保留旧编号及其配色流程，不能因 MTL 颜色不同改用另一份耗材；`--load-defaultfila` 也不授权重排。路径不同但文件内容相同仍保守不合并。包含默认槽最多 16 槽，超过时受控拒绝。单文件、显式材质绑定、混合格式与修复策略保持原流程；GUI 导入已有材质映射交互，不解析普通 CLI 耗材列表，也不进入该批处理分支。两端共用擦料塔矩阵校验，验证及 GUI 待验见[EP7 多 OBJ 修复记录](../validation/2026-11-02-ep7-multi-obj-wipe-tower-crash.md)。
 

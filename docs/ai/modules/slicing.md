@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:d463b9b44e60bd9d221a8573e2a38f9d843fac15f49efff832406103146dce07",
-  "reason": "2026-12-09 新增 CLI 开关用于决定导入后的模型位置。正式切片继续按各对象的底座工艺生成挤出路径。 2026-12-17 复核。说明轮廓切换后的切片失效范围。 2026-12-24 切换筏上首层墙优化使 posPerimeters 失效，按实际筏层数识别对象首层。"
+  "source_fingerprint": "sha256:de0f5ac90847be7191e0e62818a79d9a06dce1852a019b96cf6f05d80bfae7ba",
+  "reason": "2026-12-09 新增 CLI 开关用于决定导入后的模型位置。正式切片继续按各对象的底座工艺生成挤出路径。 2026-12-17 复核。说明轮廓切换后的切片失效范围。 2026-12-24 切换筏上首层墙优化使 posPerimeters 失效，按实际筏层数识别对象首层。 2026-12-25 移除基底相对顶面至少多 0.5 mm 的限制。"
 }
 -->
 
@@ -36,7 +36,7 @@ Print::apply 将 Model 和完整配置拆成 PrintObject／PrintRegion，检测�
 
 ## 配置与约束
 
-对象配置 `raft_outline_type` 改变时，PrintObject 按其余筏层形状参数的规则从 `posSlice` 失效，重建支撑层和筏层路径。模型首层 Z、筏层厚度和气隙的计算不变。
+对象配置 `raft_outline_type` 改变时，PrintObject 按其余筏层形状参数的规则从 `posSlice` 失效，重建支撑层和筏层路径。模型首层 Z、筏层厚度和气隙的计算不变。Cura V1 的三个阶段分别从原始区域外扩，`Print::validate` 允许普通支撑的基底与顶部使用相同外扩量，取消旧的 0.5 mm 最小差值。
 
 `layer_height_profile_adaptive_bounded` 是CLI显式选用的新封装：复制 `SlicingParameters`，将上下界与机器范围求交后调用原自适应算法；固定首层保留，普通曲线点在生成/平滑后限于计划内，冲突的自定义分层高度拒绝。它不修改原参数对象，也不改既有adaptive重载或GUI调用者。CLI在实际层生成后额外验收，不能把曲线点合规当作末端实际层必然合规；精确Z对齐若越界，导出前失败。见[本轮验证](../validation/2026-10-22-bounded-quality-policy.md)，不将软件边界等同实物质量保证。
 
@@ -53,6 +53,8 @@ Print::apply 将 Model 和完整配置拆成 PrintObject／PrintRegion，检测�
 PrintTryCancel 与步骤状态配合，异常／取消不得标为完成。只使 posSlice 失效而漏掉依赖阶段会造成重切与首次切片不一致；修改依赖应验证新建和重用 Print 两条路径。
 
 ## 修改与验证
+
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 
 `raft_object_first_layer_wall_optimization` 变更从 `posPerimeters` 重新处理。`LayerRegion::make_perimeters` 同时检查 `has_raft()` 和 `is_first_object_layer_id()`，避免将筏层基底、无筏首层或传统筏层的第二层误作目标。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
 

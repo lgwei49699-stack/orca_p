@@ -1066,7 +1066,8 @@ int generate_raft_contact(
         const ExPolygons &lslices   = print_object.get_layer(0)->lslices;
         double expansion = print_object.config().raft_mode.value == RaftMode::CuraV1 ?
                                print_object.config().raft_surface_margin.value : print_object.config().raft_expansion.value;
-        interface_placer.add_roof_unguarded(expansion > 0 ? expand(lslices, scaled<float>(expansion)) : to_polygons(lslices), raft_contact_layer_idx, 0);
+        interface_placer.add_roof_unguarded(expansion > 0 ? expand(lslices, scaled<float>(expansion)) : to_polygons(lslices),
+                                            raft_contact_layer_idx, 0, /*is_raft_footprint=*/true);
     }
     return raft_contact_layer_idx;
 }

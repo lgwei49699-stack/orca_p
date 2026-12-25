@@ -973,6 +973,16 @@ void merge_overlapping_rafts(Print& print)
                 translate_paths(batch.paths, source.raft->shift);
                 clip_raft_paths_to_area(batch.paths, allowed);
             }
+            // Different recipes at the same height keep separate paths.
+            // The generic footprint uses flat caps. Reserve round bead ends
+            // too, but only when another batch must avoid this one.
+            if (batch.sources.front().raft->parameters && std::any_of(batches.begin() + i + 1, batches.end(), [&](const MergedLayer& next) {
+                    return overlap_in_z(batch.sources.front().layer(), next.sources.front().layer());
+                })) {
+                ExtrusionPaths paths;
+                getExtrusionPathsFromEntity(&batch.paths, paths);
+                batch.areas = union_ex(batch.areas, raft_extrusion_coverage(paths));
+            }
         }
         const bool enhanced = apply_raft_geometry(print, placed, members, batches, pending, bounds, bed);
         if (members.size() == 1 && !enhanced)
