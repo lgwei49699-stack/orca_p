@@ -3655,16 +3655,16 @@ struct Plater::priv
     wxBoxSizer*           gfd_config_sizer{nullptr};
     struct GFDCloudImportState
     {
-        std::string cloud_config_id;
-        std::string cloud_config_name;
-        std::string              fineness{"standard"};
-        std::string printer_preset;
-        std::string device_type;
-        std::string print_preset;
-        std::vector<std::string> filament_presets;
+        std::string                                     cloud_config_id;
+        std::string                                     cloud_config_name;
+        std::string                                     fineness{"standard"};
+        std::string                                     printer_preset;
+        std::string                                     device_type;
+        std::string                                     print_preset;
+        std::vector<std::string>                        filament_presets;
+        std::shared_ptr<const GFD::CloudConfigBaseline> baseline;
     };
     std::vector<GFDCloudImportState> gfd_imported_cloud_configs;
-    std::string                      gfd_last_imported_cloud_process_preset;
     struct SidebarLayout
     {
         bool is_enabled{false};
@@ -4097,7 +4097,7 @@ struct Plater::priv
     void                     gfd_refresh_after_cloud_config_import(const GFDImportRestoreState& restore_state);
     bool gfd_apply_prepared_cloud_config(const GFDCloudConfigInfo& config, GFDCloudConfigImportResult& prepared, std::string& error_message);
     bool           gfd_import_cloud_config(const GFDCloudConfigInfo& config);
-    void           gfd_record_imported_cloud_config(const GFDCloudConfigInfo& config);
+    void           gfd_record_imported_cloud_config(const GFDCloudConfigInfo& config, const std::string& imported_process = {});
     bool           gfd_has_active_imported_cloud_config() const;
     bool           gfd_has_dirty_active_imported_cloud_config() const;
     bool           gfd_get_active_imported_cloud_config(GFDCloudImportState& state) const;
@@ -9762,7 +9762,6 @@ bool Plater::priv::gfd_apply_prepared_cloud_config(const GFDCloudConfigInfo&   c
             error_message = "无法确定当前机型，不能导入云端参数";
             return false;
         }
-        gfd_last_imported_cloud_process_preset.clear();
 
         static const std::set<std::string> printer_identity_keys{"inherits", "printer_settings_id", "printer_model", "printer_variant",
                                                                  "gfd_device_type"};
@@ -9858,8 +9857,8 @@ bool Plater::priv::gfd_apply_prepared_cloud_config(const GFDCloudConfigInfo&   c
                                                               machine_process_exists);
         }
 
-        bool   process_imported = false;
-        size_t changed_count    = 0;
+        std::string imported_process;
+        size_t      changed_count = 0;
         if (cloud_process_config != nullptr && !process_name.empty()) {
             if (const Preset* local_process = bundle.prints.find_preset(process_name, false, true); local_process != nullptr) {
                 GFDCloudPresetReplaceItem item;
@@ -9880,16 +9879,15 @@ bool Plater::priv::gfd_apply_prepared_cloud_config(const GFDCloudConfigInfo&   c
                 gfd_bind_cloud_import_to_printer(process_config, Preset::TYPE_PRINT, compatible_printer_name);
                 if (!gfd_save_new_cloud_process(bundle, process_name, process_config, error_message))
                     return false;
-                process_imported                       = true;
-                changed_count                          = 1;
-                gfd_last_imported_cloud_process_preset = gfd_normalize_cloud_process_name(process_name);
+                changed_count    = 1;
+                imported_process = gfd_normalize_cloud_process_name(process_name);
                 BOOST_LOG_TRIVIAL(info) << "GFD imported machine-scoped cloud process preset"
                                         << ", cloud_config_id=" << config.id << ", cloud_process_name=" << cloud_process_name
                                         << ", local_process_name=" << process_name;
             }
         }
 
-        if (replace_items.empty() && !process_imported) {
+        if (replace_items.empty() && imported_process.empty()) {
             error_message = "云端配置中没有可替换或保存的机器、耗材、工艺参数";
             return false;
         }
@@ -9905,10 +9903,8 @@ bool Plater::priv::gfd_apply_prepared_cloud_config(const GFDCloudConfigInfo&   c
                     if (!gfd_replace_cloud_preset(bundle, replace_items[index], replace_error))
                         return false;
                     ++changed_count;
-                    if (replace_items[index].type == Preset::TYPE_PRINT) {
-                        process_imported                       = true;
-                        gfd_last_imported_cloud_process_preset = gfd_normalize_cloud_process_name(replace_items[index].local_name);
-                    }
+                    if (replace_items[index].type == Preset::TYPE_PRINT)
+                        imported_process = gfd_normalize_cloud_process_name(replace_items[index].local_name);
                     BOOST_LOG_TRIVIAL(info) << "GFD replaced local preset from cloud"
                                             << ", cloud_config_id=" << config.id
                                             << ", type=" << Preset::get_type_string(replace_items[index].type)
@@ -9925,10 +9921,8 @@ bool Plater::priv::gfd_apply_prepared_cloud_config(const GFDCloudConfigInfo&   c
                     if (!gfd_save_cloud_preset_as(bundle, replace_items[index], new_name, save_error))
                         return false;
                     ++changed_count;
-                    if (replace_items[index].type == Preset::TYPE_PRINT) {
-                        process_imported                       = true;
-                        gfd_last_imported_cloud_process_preset = gfd_normalize_cloud_process_name(new_name);
-                    }
+                    if (replace_items[index].type == Preset::TYPE_PRINT)
+                        imported_process = gfd_normalize_cloud_process_name(new_name);
                     BOOST_LOG_TRIVIAL(info) << "GFD saved cloud preset as local copy"
                                             << ", cloud_config_id=" << config.id
                                             << ", type=" << Preset::get_type_string(replace_items[index].type)
@@ -9950,8 +9944,8 @@ bool Plater::priv::gfd_apply_prepared_cloud_config(const GFDCloudConfigInfo&   c
                 }
                 wxGetApp().app_config->save();
             }
-            if (process_imported) {
-                gfd_record_imported_cloud_config(config);
+            if (!imported_process.empty()) {
+                gfd_record_imported_cloud_config(config, imported_process);
                 // The source record now includes the successful import marker. Refresh labels only;
                 // the process selected before import stays selected.
                 if (auto* tab = wxGetApp().get_tab(Preset::TYPE_PRINT))
@@ -9964,7 +9958,7 @@ bool Plater::priv::gfd_apply_prepared_cloud_config(const GFDCloudConfigInfo&   c
 
         BOOST_LOG_TRIVIAL(info) << "GFD cloud import decisions finished"
                                 << ", id=" << config.id << ", name=" << config.name << ", changed_count=" << changed_count
-                                << ", process_imported=" << process_imported;
+                                << ", process_imported=" << !imported_process.empty();
         GUI::show_info(q,
                        changed_count > 0 ? format_wxstr(_L("云端配置导入完成，已保存或替换 %1% 项参数。"), changed_count) :
                                            _L("未替换任何参数。"),
@@ -10039,25 +10033,25 @@ void Plater::priv::gfd_save_cloud_process_records(const nlohmann::json& records)
     }
 }
 
-void Plater::priv::gfd_record_imported_cloud_config(const GFDCloudConfigInfo& config)
+void Plater::priv::gfd_record_imported_cloud_config(const GFDCloudConfigInfo& config, const std::string& imported_process)
 {
     if (wxGetApp().preset_bundle == nullptr)
         return;
 
-    const std::string selected_print_preset = gfd_normalize_cloud_process_name(wxGetApp().preset_bundle->prints.get_selected_preset_name());
-    const std::string edited_print_preset   = gfd_normalize_cloud_process_name(wxGetApp().preset_bundle->prints.get_edited_preset().name);
-    const std::string current_print_preset  = !gfd_last_imported_cloud_process_preset.empty() ?
-                                                  gfd_last_imported_cloud_process_preset :
-                                                  gfd_current_cloud_process_name(wxGetApp().preset_bundle);
+    PresetBundle&     bundle                = *wxGetApp().preset_bundle;
+    const std::string selected_print_preset = gfd_normalize_cloud_process_name(bundle.prints.get_selected_preset_name());
+    const std::string edited_print_preset   = gfd_normalize_cloud_process_name(bundle.prints.get_edited_preset().name);
+    const std::string current_print_preset  = imported_process.empty() ? gfd_current_cloud_process_name(&bundle) : imported_process;
 
     GFDCloudImportState state;
     state.cloud_config_id   = config.id;
     state.cloud_config_name = config.name;
     state.fineness          = config.fineness;
-    state.printer_preset    = wxGetApp().preset_bundle->printers.get_selected_preset_name();
+    state.printer_preset    = bundle.printers.get_selected_preset_name();
     state.device_type       = config.device_type;
     state.print_preset      = current_print_preset;
-    state.filament_presets  = wxGetApp().preset_bundle->filament_presets;
+    state.filament_presets  = bundle.filament_presets;
+    state.baseline          = GFD::cloud_config_baseline(bundle, imported_process);
 
     const auto duplicate = std::find_if(gfd_imported_cloud_configs.begin(), gfd_imported_cloud_configs.end(),
                                         [&state](const GFDCloudImportState& existing) {
@@ -10072,11 +10066,10 @@ void Plater::priv::gfd_record_imported_cloud_config(const GFDCloudConfigInfo& co
 
     nlohmann::json records = gfd_load_cloud_process_records();
     const std::string record_key       = gfd_cloud_process_config_key(current_print_preset);
-    const std::string imported_quality = !gfd_last_imported_cloud_process_preset.empty() ?
-                                             config.fineness :
-                                             (records.contains(record_key) ?
-                                                  GFD::cloud_string(records[record_key], "cloud_import_fineness") :
-                                                  std::string());
+    const std::string imported_quality = !imported_process.empty() ? config.fineness :
+                                                                     (records.contains(record_key) ?
+                                                                          GFD::cloud_string(records[record_key], "cloud_import_fineness") :
+                                                                          std::string());
     records[record_key]                = {{"device_type", config.device_type},
                                           {"cloud_config_id", config.id},
                                           {"cloud_config_name", config.name},
@@ -10092,7 +10085,7 @@ void Plater::priv::gfd_record_imported_cloud_config(const GFDCloudConfigInfo& co
                             << ", printer_preset=" << wxGetApp().preset_bundle->printers.get_selected_preset_name()
                             << ", device_type=" << config.device_type << ", selected_print_preset=" << selected_print_preset
                             << ", edited_print_preset=" << edited_print_preset << ", effective_print_preset=" << current_print_preset
-                            << ", imported_print_preset=" << gfd_last_imported_cloud_process_preset
+                            << ", imported_print_preset=" << imported_process
                             << ", filament_count=" << wxGetApp().preset_bundle->filament_presets.size();
 }
 
@@ -10135,29 +10128,33 @@ bool Plater::priv::gfd_has_dirty_active_imported_cloud_config() const
         return false;
 
     GFDCloudImportState active_state;
-    PresetBundle&       preset_bundle  = *wxGetApp().preset_bundle;
-    const bool          has_active     = gfd_get_active_imported_cloud_config(active_state);
-    const bool          printer_dirty  = preset_bundle.printers.current_is_dirty();
-    const bool          filament_dirty = preset_bundle.filaments.current_is_dirty();
-    const bool          process_dirty  = preset_bundle.prints.current_is_dirty();
-
-    const std::vector<std::string> printer_dirty_options  = printer_dirty ? preset_bundle.printers.current_dirty_options(false) :
-                                                                            std::vector<std::string>();
-    const std::vector<std::string> filament_dirty_options = filament_dirty ? preset_bundle.filaments.current_dirty_options(false) :
-                                                                             std::vector<std::string>();
-    const std::vector<std::string> process_dirty_options  = process_dirty ? preset_bundle.prints.current_dirty_options(false) :
-                                                                            std::vector<std::string>();
-    const bool                     has_dirty              = printer_dirty || filament_dirty || process_dirty;
+    PresetBundle&       preset_bundle = *wxGetApp().preset_bundle;
+    const bool          has_active    = gfd_get_active_imported_cloud_config(active_state);
+    const auto*         baseline      = active_state.baseline.get();
+    // Records loaded after a restart or without a matching imported preset have no snapshot.
+    const Preset* printer_ref    = baseline ? &baseline->printer : &preset_bundle.printers.get_selected_preset();
+    const Preset* filament_ref   = baseline ? &baseline->filament : &preset_bundle.filaments.get_selected_preset();
+    const Preset* process_ref    = baseline ? &baseline->process : &preset_bundle.prints.get_selected_preset();
+    const Preset* printer        = &preset_bundle.printers.get_edited_preset();
+    const Preset* filament       = &preset_bundle.filaments.get_edited_preset();
+    const Preset* process        = &preset_bundle.prints.get_edited_preset();
+    const bool    printer_dirty  = PresetCollection::is_dirty(printer, printer_ref);
+    const bool    filament_dirty = PresetCollection::is_dirty(filament, filament_ref);
+    const bool    process_dirty  = PresetCollection::is_dirty(process, process_ref);
+    const bool    has_dirty      = printer_dirty || filament_dirty || process_dirty;
 
     BOOST_LOG_TRIVIAL(info) << "GFD dirty imported cloud config state"
                             << ", has_active=" << has_active << ", printer_dirty=" << printer_dirty << ", filament_dirty=" << filament_dirty
                             << ", process_dirty=" << process_dirty << ", cloud_config_id=" << active_state.cloud_config_id
                             << ", cloud_config_name=" << active_state.cloud_config_name
                             << ", printer_preset=" << active_state.printer_preset << ", print_preset=" << active_state.print_preset
-                            << ", filament_preset_count=" << active_state.filament_presets.size()
-                            << ", printer_dirty_option_count=" << printer_dirty_options.size()
-                            << ", filament_dirty_option_count=" << filament_dirty_options.size()
-                            << ", process_dirty_option_count=" << process_dirty_options.size()
+                            << ", has_config_baseline=" << (baseline != nullptr)
+                            << ", filament_preset_count=" << active_state.filament_presets.size() << ", printer_dirty_option_count="
+                            << (printer_dirty ? PresetCollection::dirty_options(printer, printer_ref).size() : 0)
+                            << ", filament_dirty_option_count="
+                            << (filament_dirty ? PresetCollection::dirty_options(filament, filament_ref).size() : 0)
+                            << ", process_dirty_option_count="
+                            << (process_dirty ? PresetCollection::dirty_options(process, process_ref).size() : 0)
                             << ", selected_printer_preset=" << preset_bundle.printers.get_selected_preset_name()
                             << ", edited_printer_preset=" << preset_bundle.printers.get_edited_preset().name
                             << ", selected_filament_preset=" << preset_bundle.filaments.get_selected_preset_name()
@@ -18163,7 +18160,6 @@ bool Plater::start_gfd_config_upload_async(const std::string&        config_name
                 saved_config.scheme               = task_result->saved_scheme;
                 saved_config                      = saved_config.for_quality(fineness);
 
-                p->gfd_last_imported_cloud_process_preset.clear();
                 p->gfd_record_imported_cloud_config(saved_config);
             } else if (task_result->success && save_mode == "add" && !task_result->saved_cloud_config_id.empty() &&
                        !config_identity_matches) {

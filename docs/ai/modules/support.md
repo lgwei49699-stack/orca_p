@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:c0a4fff7972ba5ec41fb3e59499330f79e99c7234741da5f9c5506cab497895a",
-  "reason": "2026-12-21 复核。有机树使用同一条碰撞边界确定台阶能否落脚，补充提前一层的适用范围和测试入口。"
+  "source_fingerprint": "sha256:6838c5a6160527edbdd023d824bb5558b98c9a8fbfd80975f329ba5499b722bd",
+  "reason": "2026-12-25 保留发布分支有机树在模型台阶上的净空校验，低悬挑直接落在筏顶时计入原始接触区。"
 }
 -->
 
@@ -36,6 +36,12 @@ CuraV1 中间／顶部的 ZigZag 在 `fill_expolygon_generate_paths` 中使用�
 
 [TreeModelVolumes.cpp](../../../src/libslic3r/Support/TreeModelVolumes.cpp) 在 Cura V1 有效重叠、独立支撑层高、模型等层高且允许落在模型上时，用实际模型顶面和候选支撑底面核对底部 Z 距离。只有提前一层后所有非首层仍满足净空、且下方至少保留一层碰撞检查时才提前。存在支撑阻挡体则沿用旧边界。各半径的下方碰撞检查与零半径的可落脚面使用同一边界。模型首层不提前，若首两级台阶同时可达则保留两者的外露区域。顶部距离和支撑排层不变。[底部间距对照](../validation/2026-12-21-organic-raft-gap.md)
 
+Cura V1 的普通支撑以 `raft_contact_top_z` 为起点排层。同步层高时，零气隙不插层，大气隙按支撑最大层高拆分。普通与有机支撑在 `generate_raft_base` 中收集筏顶上方接触截面，保留合入筏顶的低悬挑原始区域，去掉筏层内的支撑柱。跨越筏顶的支撑保留出料 Z，只调整底部和厚度。落在模型上的底部接触层不计入筏底。最后一层沿用 `TopContact` 的顶部出线路径。
+
+有机支撑在 `InterfacePlacer::add_roof_unguarded` 将正好落在最后一层 Cura 筏顶的真实接触面另存到 `overhang_polygons`。树枝避让继续使用包含模型首层的完整区域。`generate_raft_contact` 传入的模型轮廓已经外扩，不得再当作低悬挑传入。用实际筏层数定位顶层，树状支撑排层表还可能包含气隙内的层。
+
+其他树状支撑由 `TreeSupport::generate_toolpaths` 取筏上首层的底面、顶面和主体区域。两条路径均与模型首层合并，调用 `make_cura_raft_outlines` 独立外扩、成形和裁剪。传统模式沿用原有的支撑柱与界面处理。
+
 开启支撑、样式、阈值、仅平台、首层扩展、界面层和 XY/Z 间隙分别控制区域与承托。一个 SupportLayer 可包含不同实际厚度的路径，不能把整层厚度套到每根支撑线。
 
 当前分支可检索的配置键：`enable_support`、`support_type`、`support_style`、`support_threshold_angle`、`support_on_build_plate_only`、`support_object_xy_distance`、`support_top_z_distance`。定义与默认值集中于 PrintConfig；实际生效仍要读取对象覆盖后的值。
@@ -44,7 +50,17 @@ CuraV1 中间／顶部的 ZigZag 在 `fill_expolygon_generate_paths` 中使用�
 
 取消、节点生成失败和空接触区域要按原分支回退／报错；不能删除来源保护来强行启用分块。相同树状输入的独立生成不一定逐点相同，恢复测试应比较同一次生成的原始路径。
 
+共享分盘阶段使用模型的自动支撑估算或指定净距。切片根据实际支撑落脚区生成各阶段筏层轮廓。合并邻近基底不会移动支撑树，相邻支撑互相干涉时仍可触发路径冲突。 [分盘验证](../validation/2026-12-24-raft-arrange-sharing.md)
+
 ## 修改与验证
+
+[Linux 2.3.2 合并与回归记录](../validation/2026-12-25-linux232-master.md)
+
+验证邻近基底合并时，应确认普通支撑的落脚、工艺和同层避让保持不变。基底新增的区域不会直接扩展中间层与顶层轮廓。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
+
+共享筏层分块可逐层更换路径输出对象。混合层上仅筏层路径参与，普通支撑仍属于原对象。 [共享组逐层加速度验证](../validation/2026-12-25-raft-shared-acceleration.md)
+
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 
 支撑类型切换、普通 Grid/Snug、树状／有机／混合树都要覆盖。测试应同时核对普通支撑保留、筏层边界和重切缓存，而非只检查分块看得见。
 

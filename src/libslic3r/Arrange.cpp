@@ -138,8 +138,8 @@ void update_selected_items_inflation(ArrangePolygons& selected, const DynamicPri
     std::for_each(selected.begin(), selected.end(), [&](ArrangePolygon& ap) {
         // 1. if user input a distance, use it
         // 2. otherwise, use each object's own support-aware footprint margin
-        // 3. Cura V1's generated footprint is physical and must not be reduced by
-        //    an explicit object distance smaller than the raft/support footprint
+        // 3. Keep full reservations here for obstacles and the ordinary fallback.
+        //    Compatible raft pairs get their own margins in try_arrange_compact_rafts.
         const coord_t minimum_inflation = scaled(ap.minimum_inflation);
         ap.inflation = resolve_arrange_inflation(ap, params.min_obj_distance != 0 ? params.min_obj_distance / 2 : scaled(ap.brim_width));
         BoundingBox apbb = ap.poly.contour.bounding_box();
@@ -149,7 +149,7 @@ void update_selected_items_inflation(ArrangePolygons& selected, const DynamicPri
             auto min_diff = std::min(diffx, diffy);
             ap.inflation = std::max(minimum_inflation, std::min(min_diff / 2, ap.inflation));
         }
-        });
+    });
 }
 
 void update_unselected_items_inflation(ArrangePolygons& unselected, const DynamicPrintConfig* print_cfg, const ArrangeParams& params)
@@ -1380,12 +1380,15 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
     const auto canceled = [&]() { return params.stopcondition && params.stopcondition(); };
     if (canceled())
         return true;
-    const coord_t pair_margin    = params.min_obj_distance > 0 ? params.min_obj_distance / 2 + params.min_obj_distance % 2 : scaled(1.);
-    coord_t       obstacle_extra = 0;
+    const auto pair_margin = [&](const ArrangePolygon& item) {
+        return params.min_obj_distance > 0 ? params.min_obj_distance / 2 + params.min_obj_distance % 2 : scaled(item.model_support_margin);
+    };
+    coord_t obstacle_extra = 0;
     for (const ArrangePolygons* group : {static_cast<const ArrangePolygons*>(&items), &fixed})
         for (const ArrangePolygon& item : *group)
             if (eligible(item))
-                obstacle_extra = std::max(obstacle_extra, std::max(item.inflation, scaled(item.compact_raft_obstacle_margin)) - pair_margin);
+                obstacle_extra = std::max(obstacle_extra,
+                                          std::max(item.inflation, scaled(item.compact_raft_obstacle_margin)) - pair_margin(item));
 
     // For raft-only jobs with several non-sharing models, keep their mutual gap
     // unchanged and check the compact/ordinary pairs after nesting.
@@ -1411,8 +1414,8 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
     for (ArrangePolygons* group : {&candidates, &obstacles})
         for (ArrangePolygon& item : *group) {
             if (eligible(item)) {
-                item.inflation         = pair_margin;
-                item.minimum_inflation = unscale<double>(pair_margin);
+                item.inflation         = pair_margin(item);
+                item.minimum_inflation = unscale<double>(item.inflation);
             } else if (item.is_virt_object || ordinary_count == 1 || mixed_raft) {
                 // In mixed raft-on/off jobs protect the full first-layer reservation even
                 // when both the bed-standing neighbour and a supported neighbour are present.
@@ -1461,7 +1464,7 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
                 areas.ordinary_bounds = get_extents(areas.ordinary);
             }
             if (sharing) {
-                areas.compact        = footprint(item, pair_margin);
+                areas.compact        = footprint(item, pair_margin(item));
                 areas.compact_bounds = get_extents(areas.compact);
             }
             if (!eligible(items[i]) && !items[i].allow_raft_bed_clipping && !bed.contains(areas.ordinary_bounds))
@@ -1497,7 +1500,7 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
                     continue;
                 const bool share_pair = sharing && eligible(other);
                 if (!intersection_ex(share_pair ? areas.compact : areas.ordinary,
-                                     footprint(other, share_pair ? pair_margin : other.inflation))
+                                     footprint(other, share_pair ? pair_margin(other) : other.inflation))
                          .empty()) {
                     BOOST_LOG_TRIVIAL(info) << "[arrange-diag] compact_raft fallback=fixed_model_clearance";
                     return false;
@@ -1545,7 +1548,7 @@ static bool try_arrange_compact_rafts(ArrangePolygons&       items,
         BOOST_LOG_TRIVIAL(info) << "[arrange-diag] raft layout=ordinary applied=" << items.size();
     } else {
         BOOST_LOG_TRIVIAL(info) << "[arrange-diag] raft layout=compact applied=" << items.size()
-                                << " target_model_gap_mm=" << unscale<double>(2 * pair_margin)
+                                << " requested_model_gap_mm=" << unscale<double>(params.min_obj_distance)
                                 << " obstacle_extra_mm=" << unscale<double>(obstacle_extra);
     }
     return true;

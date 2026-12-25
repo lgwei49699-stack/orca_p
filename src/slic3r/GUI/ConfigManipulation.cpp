@@ -743,6 +743,7 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
     // so switching modes restores the user's previous tuning.
     toggle_field("raft_layers", !use_cura_raft);
     toggle_line("raft_layers", !use_cura_raft);
+    toggle_line("raft_object_first_layer_wall_optimization", have_raft);
     toggle_line("raft_contact_distance", !use_cura_raft && have_legacy_raft && !have_support_soluble);
 
     for (const char *key : {"raft_base_layers", "raft_interface_layers", "raft_surface_layers"}) {
@@ -761,7 +762,7 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, co
     toggle_line("raft_layer_0_z_overlap", use_cura_raft);
     toggle_field("raft_layer_0_z_overlap", have_cura_raft);
 
-    for (const char* key : {"raft_segmented", "raft_chunk_size", "raft_chunk_gap", "raft_smoothing"}) {
+    for (const char* key : {"raft_outline_type", "raft_segmented", "raft_chunk_size", "raft_chunk_gap", "raft_smoothing"}) {
         toggle_line(key, use_cura_raft);
         const bool chunk_detail = std::string(key) == "raft_chunk_size" || std::string(key) == "raft_chunk_gap";
         toggle_field(key, have_cura_raft && (!chunk_detail || config->opt_bool("raft_segmented")));

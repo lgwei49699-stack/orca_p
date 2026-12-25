@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:035418b891abeccf4caec1821d41ffc1512c5a47cb8c8f8c2a058ad9492a8fe5",
-  "reason": "切片生成换料路径后且计算首层凸包前，按盘内实际挤出范围确定塔身位置。"
+  "source_fingerprint": "sha256:a53fd847e3c3aa41f6943be1f6bf233ed92ac70844fa846310a6c1401fab3cb5",
+  "reason": "2026-12-25 核对模型首层墙与筏层轮廓的缓存失效、共享分块和平台保护，保留擦料塔实际路径定位。"
 }
 -->
 
@@ -40,6 +40,8 @@ Print::apply 将 Model 和完整配置拆成 PrintObject／PrintRegion，检测�
 
 ## 配置与约束
 
+对象配置 `raft_outline_type` 改变时，PrintObject 按其余筏层形状参数的规则从 `posSlice` 失效，重建支撑层和筏层路径。模型首层 Z、筏层厚度和气隙的计算不变。Cura V1 的三个阶段分别从原始区域外扩，`Print::validate` 允许普通支撑的基底与顶部使用相同外扩量，取消旧的 0.5 mm 最小差值。
+
 `layer_height_profile_adaptive_bounded` 是CLI显式选用的新封装：复制 `SlicingParameters`，将上下界与机器范围求交后调用原自适应算法；固定首层保留，普通曲线点在生成/平滑后限于计划内，冲突的自定义分层高度拒绝。它不修改原参数对象，也不改既有adaptive重载或GUI调用者。CLI在实际层生成后额外验收，不能把曲线点合规当作末端实际层必然合规；精确Z对齐若越界，导出前失败。见[本轮验证](../validation/2026-10-22-bounded-quality-policy.md)，不将软件边界等同实物质量保证。
 
 2026-10-23显式bounded生成后增加 `layer_height_profile_align_top_bounded`：用实际消费者的原机器参数生成层位，在机器/策略交集内使名义顶部对齐模型高度。优先只调整末层：新高度合法且相邻跳变不增大超过原跳变/原生步长时，其他层位全部保留；否则在末5个普通层内按容量分配，原5层容量不足时最多增加1层。这样避免可单层修正时无谓移动此前有效截面；并不保证末截面可生成路径。不移动窗口以前层位、不更改固定首层，不提高上限或取消原有坡度细化。饱和层不重复分摊；不可行、短模型、筏层、非固定首层或显式自定义分层保留原计划。重编码步进曲线的Z坐标保持未补偿口径，层高为实际毫米。只增加显式bounded路径的一次层计划遍历，不重复扫描三角网格；旧adaptive、普通CLI、GUI和原生precise_z_height逻辑均不改。顶部一致不是顶部实物质量、全截面特征保留或更短打印时间的证明；支撑和顶壳可能随新层位变化，不能声称整份G-code不变。坡面回归、原模型重复切片波动及当前构建身份见同一验证记录。
@@ -54,7 +56,13 @@ Print::apply 将 Model 和完整配置拆成 PrintObject／PrintRegion，检测�
 
 PrintTryCancel 与步骤状态配合，异常／取消不得标为完成。只使 posSlice 失效而漏掉依赖阶段会造成重切与首次切片不一致；修改依赖应验证新建和重用 Print 两条路径。
 
+GUI 和 CLI 均由 `Print::process` 在支撑生成后调用 `merge_overlapping_rafts`，恢复原始筏层路径，处理相交组与邻近基底的合并和分块。随后生成裙边和 Brim、简化路径，并执行筏层间隙与路径冲突检查。缓存保留各对象原始路径，重切时按当前位置和有效配置重新合并。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
+
 ## 修改与验证
+
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
+
+`raft_object_first_layer_wall_optimization` 变更从 `posPerimeters` 重新处理。`LayerRegion::make_perimeters` 同时检查 `has_raft()` 和 `is_first_object_layer_id()`，避免将筏层基底、无筏首层或传统筏层的第二层误作目标。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
 
 用户要求优先兼容旧配置：`Print::apply` 在配置差异计算之前，按已配置耗材数补齐缺失、空白、非方阵或过小的冲刷矩阵。完整旧方阵的已有配对值原样保留（含手动0），缺项沿用GUI增减耗材时的 `flush_volumes_vector` 换出+换入规则；对应项缺失时回退第一槽同项，再回退140。非方阵无法确定行步长，按预设换色量重建；倍率、温度、颜色映射不变。补齐写入本次有效配置副本，使预览、切片、G-code及重复apply一致；完整且足够大的矩阵不变，无法识别的耗材引用仍由擦料塔边界检查保护。
 

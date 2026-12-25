@@ -1528,16 +1528,6 @@ StringObjectException Print::validate(StringObjectException *warning, Polygons* 
                 if (spacing_key != nullptr)
                     return {L("Raft line spacing must be zero for Auto or at least 0.0125 mm."), object, spacing_key};
 
-                // The normal support generator keeps a 0.5 mm safety outline around the Surface footprint and can only expand
-                // the Base from there. Reject smaller deltas instead of silently producing a Base wider than configured.
-                constexpr coordf_t normal_raft_base_margin_delta = 0.5;
-                if (!is_tree(object->config().support_type.value) &&
-                    object->config().raft_base_margin.value + EPSILON <
-                        object->config().raft_surface_margin.value + normal_raft_base_margin_delta) {
-                    return {L("Raft Base margin is too small. With the current raft settings, it must be at least 0.5 mm larger than "
-                              "the Raft Top margin."),
-                            object, "raft_base_margin"};
-                }
                 if (printer_has_mixed_nozzle_diameters) {
                     if (slicing_params.base_raft_layers > 0 && object->config().support_filament.value == 0) {
                         return {L("Cura-style raft cannot use the current tool when printer nozzles have different diameters."), object,

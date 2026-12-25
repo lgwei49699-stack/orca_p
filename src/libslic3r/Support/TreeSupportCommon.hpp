@@ -732,7 +732,7 @@ public:
         append(layer->polygons, std::move(base_areas));
     }
 
-    void add_roof_unguarded(Polygons &&new_roofs, const size_t insert_layer_idx, const size_t dtt_roof)
+    void add_roof_unguarded(Polygons&& new_roofs, size_t insert_layer_idx, size_t dtt_roof, bool is_raft_footprint = false)
     {
         assert(support_parameters.has_top_contacts);
         assert(dtt_roof <= support_parameters.num_top_interface_layers);
@@ -743,6 +743,14 @@ public:
         if (l == nullptr)
             l = &layer_allocate_unguarded(layer_storage, dtt_roof == 0 ? SupporLayerType::TopContact : SupporLayerType::TopInterface, 
                     slicing_parameters, config, insert_layer_idx);
+        // A low overhang may land directly on the last raft layer. Keep the real contacts
+        // separate from the already expanded model footprint for land_support_on_raft().
+        if (!is_raft_footprint && slicing_parameters.cura_raft_mode && dtt_roof == 0 &&
+            insert_layer_idx + 1 == slicing_parameters.raft_layers()) {
+            if (!l->overhang_polygons)
+                l->overhang_polygons = std::make_unique<Polygons>();
+            polygons_append(*l->overhang_polygons, new_roofs);
+        }
         // will be unioned in finalize_interface_and_support_areas()
         append(l->polygons, std::move(new_roofs));
     }

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:38e71d6fcf7408d8fb140ae26e8a341fb5595298e3bebfae09328ba2c5375c57",
-  "reason": "新参数仅在 FFF 擦料塔排布和导出中消费，未改 SLA 配置或切片步骤。"
+  "source_fingerprint": "sha256:947d259d1d9c089583f1f0ed6882f709d35c650f8df3a8493dbe2369ab9d377c",
+  "reason": "2026-12-25 新增配置和排布判断限定于 FFF，未更改 SLA 支撑或底座。"
 }
 -->
 

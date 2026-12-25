@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:8f76c8aa4c96beacd4884b01a565d7647e0b0e1b5ef4d55817581134f2b9f04a",
-  "reason": "新增三色圆角塔导出回归，确认旧位置参数和外框覆盖方式不变，CLI 参数说明仍适用。"
+  "source_fingerprint": "sha256:d642783b759b4f4a1cdc2fff524a03e11cc731099e9f672d1fcfc1383d4515df",
+  "reason": "2026-12-25 合入共享分盘与筏层选项，保留批量模型检查协议和擦料塔定位选项。GUI 与 CLI 共用切片核心。"
 }
 -->
 
@@ -17,6 +17,10 @@
 ## 分盘时预留独立垫层空间
 
 `--arrange-raft-sharing 0` 让 Orca 按每件 Cura V1 垫层独立占位分盘。省略或传 `1` 时，兼容件可以按共享垫层收紧间距。该开关作用于单盘、多盘、按来源组及按颜色的分盘入口。切片仍读取各对象的最终底座工艺。桌面对应「分盘时允许共享垫层」。 [分盘规则](arrangement.md) · [验证记录](../validation/2026-11-13-compact-raft-support.md)
+
+共享时 `--arrange-spacing 0` 使用各件的支撑预留，正值指定模型净距。兼容件之间无需额外筏层间隔。分盘成功后还需检查切片结果中的实际支撑冲突。 [分盘验证](../validation/2026-12-24-raft-arrange-sharing.md)
+
+`--raft-segmented 1` 与 GUI 的「筏层分块」共用切片逻辑。相交的兼容组内有一件启用即可分块。两个独立组均启用分块、分块前基底外沿净距不超过 30 mm 时，切片尝试先合并基底再统一分块。各层工艺须兼容，合并区域须可打印。中间层与顶层仅在各自轮廓内沿用实际切缝。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 ## 多文件模型检查与修复
 
@@ -129,6 +133,8 @@ mkdir -p out
 
 ## 配置与约束
 
+筏层轮廓可由 `--load-settings` 加载工艺 JSON 中的 `raft_mode` 和 `raft_outline_type`，也可直接传入 `--raft-mode cura_v1 --raft-outline-type rectangle`。同一全局参数的优先级为命令行、工艺 JSON、3MF 工程。轮廓可选 `model`（默认 Orca 风格）、`cura`（Cura 风格）、`rectangle`（倒角矩形）。传统筏层不使用该设置。Cura V1 下三个阶段都从模型首层和支撑落脚区外扩，可使用 `--raft-base-margin 3 --raft-interface-margin 3 --raft-surface-margin 3` 验证等外扩。分块独立控制，例如 `--raft-segmented 1 --raft-chunk-size 40 --raft-chunk-gap 0.8`。见[验证记录](../validation/2026-12-17-cura-raft-outline.md)。
+
 App 专用 `--model-inspection-mode basic|full` 仅随 `--check-model` 使用，可组合 `--repair-model cgal`；默认full不变。basic先统计开放边、非流形边、重复面、严格退化面、局部方向冲突，任意阳性允许一次高级；取消仅非流形边直接跳过。五项全阴性再做顶点/自交存在性查询，首次阳性用 `count=1/count_is_lower_bound=true/complete=false` 表示至少一处，不枚举完整数量；未执行项仍为null，不误报0。全部必要项阴性才通过。App高级与GUI/full共用既有单次整volume核心，内部准入与修后状态也共用上述basic规则；成功volume保留，失败volume原样保留，不另加外层分组/拆ModelVolume或CGAL中间候选。闭合但仍有缺陷明确标partial，不自动布尔合并或Mesh重建。
 
 basic通过已有 `inspection.next_action=none/advanced_repair` 供服务端分流，不在Slicer重写白名单。App最小结果不请求阶段报告或repair-evidence，检查不导出原件，高级仅committed导出一次；显式阶段报告仍保留对应回读/身份要求，`change={status:not_requested,reason:app_basic}` 沿用。显式basic+repair-evidence不把存在性下界算完整证据，完整性不足仍拒绝；full/重建原验收不变。没有新增CLI参数/App字段；这批Slicer仅补测试，业务已支持这些结果。115检查CLI、64阶段CLI、64普通切片/分盘及真实服务模拟依赖回归见[本轮检查范围记录](../validation/2026-10-31-app-six-checks-review.md)，GUI/Linux/App手测仍待执行。 组合版本验收见[合并记录](../validation/2026-10-31-cgal-621-upgrade.md)。
@@ -189,6 +195,10 @@ Alpha Wrap、预封口/粗化及专用 worker 已删除，基础/高级修复使
 全局 `--rotate/--rotate-x/--rotate-y/--scale` 原来作用于 volume；变换 JSON 需将实际 volume 的前后差值与实例及自动定向变换合成，不能只读取实例字段。按对象保存差值，拆色和repetitions复制时传递变换记录；不修改原有几何操作。仅在请求JSON且存在全局变换时计算volume差值。JSON导出对全局变换、左手镜像实例或有自动定向记录的对象使用实际矩阵分解，将反射方向保存在有符号scale中，正确组合实例镜像与orient；即使没有全局选项，镜像3MF也不能只输出旋转和正缩放。负号可等价归到X轴并配合旋转，不要求保持源文件的镜像轴标记；应以还原几何比较。非等比实例缩放与orient不一定可交换，必须按实际顺序组合后分解，不能直接将原缩放附在组合旋转之后；可表示的变换正确导出，产生剪切时沿用下述明确拒绝语义。普通无镜像、无定向、无全局操作的入口保持原行为。若多部件各自变换不等同于一个整体仿射变换，或分解的合成矩阵有剪切、奇异或非有限值，现有 rotation/scale 字段无法忠实表达，返回 -2 并说明原因；关闭JSON的3MF导出仍沿用原行为。单独per-model参数行为保持。该协议仅CLI提供，GUI不输出此JSON；共享工程导出保护见[格式模块](formats.md)。
 
 ## 修改与验证
+
+[Linux 2.3.2 合并与回归记录](../validation/2026-12-25-linux232-master.md)
+
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 
 普通纯 OBJ 多文件批次在未使用 `--model-filaments`、未进入 CGAL 修复，且普通耗材列表非空、各项均为同一非空配置路径时，才累积统一自动颜色槽，保留默认槽 1，并同步重映射后续对象/体积挤出机与涂色面。沿用首文件的既有导入配色；该默认耗材兼容分支不再由后文件覆盖全局表。不同耗材路径、空列表或空槽保留旧编号及其配色流程，不能因 MTL 颜色不同改用另一份耗材；`--load-defaultfila` 也不授权重排。路径不同但文件内容相同仍保守不合并。包含默认槽最多 16 槽，超过时受控拒绝。单文件、显式材质绑定、混合格式与修复策略保持原流程；GUI 导入已有材质映射交互，不解析普通 CLI 耗材列表，也不进入该批处理分支。两端共用擦料塔矩阵校验，验证及 GUI 待验见[EP7 多 OBJ 修复记录](../validation/2026-11-02-ep7-multi-obj-wipe-tower-crash.md)。
 

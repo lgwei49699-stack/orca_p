@@ -1384,24 +1384,18 @@ void TreeSupport::generate_toolpaths()
     size_t layer_nr = 0;
     const Polygons raft_bed = m_object->has_raft() ? raft_printable_area(*m_object) : Polygons{};
     if (m_slicing_params.cura_raft_mode) {
-        const double raft_fill_margin = std::max({object_config.raft_base_margin.value,
-                                                  object_config.raft_interface_margin.value,
-                                                  object_config.raft_surface_margin.value});
-        const ExPolygons raft_fill_bbox_areas =
-            raft_fill_margin > 0 ? offset_ex(raft_areas, scale_(raft_fill_margin)) : raft_areas;
-        const BoundingBox raft_fill_bbox = get_extents(raft_fill_bbox_areas);
+        const auto  outlines = make_cura_raft_outlines(*m_object, to_polygons(raft_areas), raft_bed);
+        BoundingBox raft_fill_bbox;
+        for (const auto& entry : outlines)
+            raft_fill_bbox.merge(get_extents(entry.second));
         for (; layer_nr < m_slicing_params.raft_layers(); ++layer_nr) {
-            SupportLayer *ts_layer = m_object->get_support_layer(layer_nr);
-            const RaftPhase phase = m_slicing_params.raft_phase(layer_nr);
-            const double margin = phase == RaftPhase::Base ? object_config.raft_base_margin.value :
-                                  phase == RaftPhase::Interface ? object_config.raft_interface_margin.value :
-                                                                  object_config.raft_surface_margin.value;
-            ExPolygons phase_areas = margin > 0 ? offset_ex(raft_areas, scale_(margin)) : raft_areas;
-            phase_areas                         = clip_raft_areas_to_bed(phase_areas, raft_bed);
+            SupportLayer*     ts_layer          = m_object->get_support_layer(layer_nr);
+            const RaftPhase   phase             = m_slicing_params.raft_phase(layer_nr);
+            const ExPolygons& phase_areas       = outlines.at(phase);
             ts_layer->raft_outline              = phase_areas;
             ts_layer->raft_geometry_outline     = phase_areas;
-            const Flow phase_flow = m_support_params.raft_flow(phase);
-            const InfillPattern phase_pattern = m_support_params.raft_fill_pattern(phase);
+            const Flow            phase_flow    = m_support_params.raft_flow(phase);
+            const InfillPattern   phase_pattern = m_support_params.raft_fill_pattern(phase);
             std::unique_ptr<Fill> filler_raft(Fill::new_from_type(phase_pattern));
             filler_raft->angle = m_support_params.raft_layer_angle(layer_nr);
             filler_raft->spacing = m_support_params.raft_pattern_spacing(phase);

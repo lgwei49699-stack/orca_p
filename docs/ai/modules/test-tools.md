@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:a32f04b3b0c3f1409af7ce0c8af5d59bcd187ad84dfd054a77e2376e80940e60",
-  "reason": "2026-12-21 复核。在现有 fff_print_tests 中增加有机树落脚的定层高回归，补充运行筛选条件。"
+  "source_fingerprint": "sha256:381c14e703d988ef3af6aad02183f6a2f0e6e13952525fc5102d7373f4b488d8",
+  "reason": "2026-12-25 合并模型台阶、低悬挑、贯穿分块、分盘、首层墙、云工艺与擦料塔回归，保留多模型 CLI 验证。"
 }
 -->
 
@@ -249,6 +249,8 @@ Alpha Wrap 预封口/粗化及对应 `[BoundaryClosure]` 测试已删除。高�
 
 ## 配置与约束
 
+fff_print_tests 的 `[SupportMaterial][Raft][Outline]` 验证包络、各阶段重切和配置往返。扩充圆床、禁区和支撑组合，Windows 导出用例在清理前关闭临时文件，Klipper 用例明确设定非 BBL。
+
 平行边批次沿用40个CLI场景，新增已知U/C槽与窄颈宽度断言；不允许指定真值用例以unknown跳过。原生覆盖旋转/大平移、嵌套岛阻挡、孔/槽分开、非适用/非法及100齿复杂边界；G-code覆盖真实G1/G2、G92/相对坐标、抬Z回抽、负接缝坐标、按材料上限和角色长度加权。Python检查统计合同及反例，Web补缺层完整性与FAILED隐藏旧产物。当前运行数量与二进制身份见实施记录，历史通过数量不累加。
 
 测试源码、测试程序、应用与资源配置四者身份应匹配，聚焦结果包含于完整结果时不重复计数。docs/ai/modules.json 是范围清单，新增文件必须分配模块或说明排除原因。
@@ -296,9 +298,25 @@ Thingi10K 下载工具只用 Python 3.9+ 标准库，固定官方 Hugging Face �
 
 固定位置脚本追加已有3MF与新增STL/OBJ混合、单盘/多盘、盘内/完全越界/部分越界及显式盘号，成功时三个对象必须均有实际挤出路径。分盘脚本追加全局旋转/缩放/三轴组合、per-model叠加、自动定向、切片及repetitions复制；用JSON重建源顶点并与3MF实际顶点逐点比对，不仅检查包围盒或退出码。不同对象已有不同volume旋转时各自验证；无法用rotation+scale表达的剪切应明确拒绝，而不导出JSON时仍可保存3MF。格式层新增 `[PlateReferences]`，范围与失败语义见[格式模块](formats.md)。
 
+`[Arrange]` 覆盖自动和显式模型间距。[分盘验证](../validation/2026-12-24-raft-arrange-sharing.md)
+
 ## 修改与验证
 
+[Linux 2.3.2 合并与回归记录](../validation/2026-12-25-linux232-master.md)
+
 用 `fff_print_tests '[OrganicGap]'` 运行模型台阶上有机树的碰撞与落脚检查。覆盖重叠被最小层高限制、首两层台阶、支撑阻挡体、传统筏层和无筏层等条件。[切片与验证记录](../validation/2026-12-21-organic-raft-gap.md)
+
+`[Raft][Connect]` 检查分块前的基底合并，覆盖 30 mm 临界距离、倒角轮廓、相交组与近邻组的分块开关、单对象多落脚区、多实例独立、逐层加速度归属、禁区、工艺不兼容及缓存重切。三件五层用例核对基底空隙的实际铺料、贯穿中间层和顶层的切缝，以及上层轮廓外的空白区。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
+
+`[Raft][Geometry]` 用有、无支撑的双基底层样例检查共享层归属、切缝及关闭后恢复。另对固件控制、顶层速度、中间层风扇和 jerk 不同的工艺单独检查原合并结果。 [共享组逐层加速度验证](../validation/2026-12-25-raft-shared-acceleration.md)
+
+`[Raft][Geometry]` 覆盖 40.5 mm 临界内缩、偏心上层和独立小岛，并在五层筏上以实际线宽检查关闭、开启、再次关闭时的切缝。[全层切缝与实切验证](../validation/2026-12-25-raft-through-cuts.md)
+
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
+
+`fff_print_tests` 的 `[RaftObjectWalls]` 用合成方块对照传统与 Cura V1、经典与 Arachne，检查切换后重新生成、四圈下限、较大墙数、精准间距恢复和无筏回退。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
+
+`libslic3r_tests "[CloudBaseline]"` 使用隔离的 EPONE 用户目录核查工艺选中项与导入目标不同时的快照，以及修改、还原、替换、另存为、缺失目标和云端保存成功后的比较。实际按钮显示与云服务交互另见[GUI 验证步骤](../validation/2026-10-24-epone-cloud-preset-roundtrip.md)。
 
 `scripts/test_cli_source_group_arrange.py` 还覆盖颜色集合顺序、不同混色集合、不增加新颜色的同来源回盘、纯色整批跳过、未知色、显式绑定和实际多盘切片。 [颜色与来源用例](../validation/2026-11-11-cli-color-source-arrangement.md)
 
@@ -382,6 +400,8 @@ Windows GUI 采集在 2026-10-09 收到同事现场 JSON：64 位 Windows PowerS
 打包子进程 PATH 中的 spctl/xattr/sudo
 替身记录调用并失败，要求没有调用记录，防止把说明命令变成自动操作；不实际关闭 Gatekeeper，
 不把内容及签名完整性检查当成目标系统的首次启动放行验证。
+
+筏层 `[Raft][Footprint]` 用同一悬挑件对比 Grid、Snug、Organic、Slim 和关闭支撑的结果，交叉检查独立或同步层高与 0、0.26、0.6 mm 气隙。等外扩时各阶段名义轮廓应一致，独立支撑不得穿入筏层。共享区域按挤出圆头检查重叠，平台边界另按整线宽检查。无筏层带孔件固定在平台内，保留原支撑层高断言。 `[LowContact]` 用首层 20 mm、第二层 50 mm 的台阶，交叉验证默认树状支撑和分块开关。检查两侧台阶下的实际出料，避免以切片成功代替覆盖验证。
 
 筏层 `[RaftGap]` 以小立方体和气隙内普通支撑路径构造误报，检查处理及导出阶段。
 删除接触路径、来源标记、模型首层/中部路径、移动模型首层以及切回 legacy 均有负例，

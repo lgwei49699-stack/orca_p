@@ -54,7 +54,7 @@ DynamicPrintConfig unrafted_bed_config(double bed_size)
 
 } // namespace
 
-TEST_CASE("Compact rafts only opt in uniform independent support-free objects", "[Arrange][Raft][Compact]")
+TEST_CASE("Shared rafts require compatible independent objects", "[Arrange][Raft][Compact]")
 {
     DynamicPrintConfig config = unrafted_bed_config(100.);
     config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::CuraV1));
@@ -85,7 +85,18 @@ TEST_CASE("Compact rafts only opt in uniform independent support-free objects", 
     SECTION("raft sharing is disabled for this arrangement") { params.allow_raft_sharing = false; }
     SECTION("layer height differs") { second->config.set("layer_height", 0.16); }
     SECTION("raft flow differs") { second->config.set_key_value("raft_base_flow", new ConfigOptionPercent(80.)); }
-    SECTION("segmentation differs") { second->config.set("raft_segmented", true); }
+    SECTION("one segmented neighbour enables the shared raft")
+    {
+        second->config.set("raft_segmented", true);
+        second->config.set("raft_chunk_size", 35.);
+        eligible = true;
+    }
+    SECTION("incompatible active cut plans")
+    {
+        config.set("raft_segmented", true);
+        config.set("raft_chunk_size", 40.);
+        second->config.set("raft_chunk_size", 35.);
+    }
     SECTION("multiple instances") { second->add_instance(); }
     SECTION("synthetic Fill Bed copies") { duplicate_candidate = true; }
     SECTION("another support filament") { second->config.set("support_filament", 2); }
@@ -198,7 +209,7 @@ TEST_CASE("Compact rafts pack four large objects while preserving model spacing 
     }
 }
 
-TEST_CASE("Automatic supports compact only proven wide bed-standing prisms", "[Arrange][Raft][Compact]")
+TEST_CASE("Automatic supports keep per-model margins on a shared raft", "[Arrange][Raft][Compact]")
 {
     DynamicPrintConfig config = unrafted_bed_config(100.);
     config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::CuraV1));
@@ -221,8 +232,9 @@ TEST_CASE("Automatic supports compact only proven wide bed-standing prisms", "[A
         third->ensure_on_bed(false);
         shares = true;
     }
-    SECTION("a measurable tilt is not rounded to a quarter turn")
+    SECTION("slight tilt is eligible")
     {
+        shares = true;
         instance.set_scaling_factor(Vec3d(1., 1., 10.));
         instance.set_rotation(Y, PI / 2. + 0.0001);
         third->ensure_on_bed(false);
@@ -235,12 +247,18 @@ TEST_CASE("Automatic supports compact only proven wide bed-standing prisms", "[A
     SECTION("different raft speed is kept separate") { third->config.set("raft_base_speed", 13.); }
     SECTION("edge-resting box")
     {
+        shares = true;
         instance.set_rotation(X, PI / 4.);
         third->ensure_on_bed();
     }
-    SECTION("floating box") { instance.set_offset(Z, 0.2); }
+    SECTION("floating box")
+    {
+        instance.set_offset(Z, 0.2);
+        shares = true;
+    }
     SECTION("thin strip rotated diagonally")
     {
+        shares = true;
         instance.set_scaling_factor(Vec3d(1., 0.1, 1.));
         instance.set_rotation(Z, PI / 4.);
     }
@@ -260,7 +278,7 @@ TEST_CASE("Automatic supports compact only proven wide bed-standing prisms", "[A
     REQUIRE(instance.get_matrix().matrix() == original.matrix());
 }
 
-TEST_CASE("Compact plates keep ordinary spacing to movable and fixed overhangs", "[Arrange][Raft][Compact]")
+TEST_CASE("Shared rafts preserve automatic support margins for movable and fixed overhangs", "[Arrange][Raft][Compact]")
 {
     const bool         fixed_overhang = GENERATE(false, true);
     DynamicPrintConfig config         = unrafted_bed_config(180.);
@@ -290,16 +308,59 @@ TEST_CASE("Compact plates keep ordinary spacing to movable and fixed overhangs",
     update_unselected_items_inflation(fixed, &config, params);
     arrangement::arrange(selected, fixed, get_shrink_bedpts(&config, params), params);
     const ArrangePolygon& overhang = fixed_overhang ? fixed.front() : selected.back();
-    REQUIRE(overhang.compact_raft_obstacle_margin == 0.);
+    REQUIRE(overhang.compact_raft_obstacle_margin >= overhang.minimum_inflation);
+    REQUIRE(overhang.model_support_margin == Approx(12.));
     REQUIRE(overhang.bed_idx == 0);
     for (size_t i = 0; i < 2; ++i) {
         REQUIRE(selected[i].bed_idx == 0);
         REQUIRE(selected[i].compact_raft_obstacle_margin > 0.);
-        REQUIRE(
-            intersection_ex(offset_ex(selected[i].transformed_poly(), selected[i].inflation - scaled(2. * EPSILON), ClipperLib::jtSquare),
-                            offset_ex(overhang.transformed_poly(), overhang.inflation - scaled(2. * EPSILON), ClipperLib::jtSquare))
-                .empty());
+        REQUIRE(intersection_ex(offset_ex(selected[i].transformed_poly(), scaled(1. - 2. * EPSILON), ClipperLib::jtSquare),
+                                offset_ex(overhang.transformed_poly(), scaled(12. - 2. * EPSILON), ClipperLib::jtSquare))
+                    .empty());
     }
+}
+
+TEST_CASE("Sharing keeps the unrafted model distance for supported objects", "[Arrange][Raft][Compact][Support]")
+{
+    const auto type    = GENERATE(stTreeAuto, stNormalAuto);
+    const auto gap     = GENERATE(0., 2., 5.);
+    const bool sharing = GENERATE(false, true);
+    CAPTURE(type, gap, sharing);
+    DynamicPrintConfig config = unrafted_bed_config(180.);
+    config.set_key_value("raft_mode", new ConfigOptionEnum<RaftMode>(RaftMode::CuraV1));
+    config.set_key_value("support_type", new ConfigOptionEnum<SupportType>(type));
+    config.set("enable_support", true);
+    config.set("raft_base_margin", 6.);
+    config.set("raft_interface_margin", 2.5);
+    config.set("raft_surface_margin", 2.);
+    Model model = make_model(make_cube(32., 32., 12.));
+    model.add_object(*model.objects.front());
+    ArrangePolygons selected, fixed;
+    for (ModelObject* obj : model.objects) {
+        obj->instances.front()->set_rotation(X, PI / 4.);
+        obj->ensure_on_bed();
+        selected.push_back(get_instance_arrange_poly(obj->instances.front(), config));
+    }
+    ArrangeParams params;
+    params.parallel           = false;
+    params.allow_rotations    = false;
+    params.min_obj_distance   = scaled(gap);
+    params.allow_raft_sharing = sharing;
+    params.progressind        = [](unsigned, std::string) {};
+    update_arrange_params(params, &config, selected);
+    REQUIRE(prepare_compact_raft_arrangement(selected, fixed, config, params) == sharing);
+    update_selected_items_inflation(selected, &config, params);
+    const double support = type == stTreeAuto ? 12. : 6.;
+    REQUIRE(selected[0].model_support_margin == Approx(support));
+    REQUIRE(selected[0].minimum_inflation == Approx(support + 3.5));
+    arrangement::arrange(selected, fixed, get_shrink_bedpts(&config, params), params);
+    REQUIRE(selected[0].bed_idx == 0);
+    REQUIRE(selected[1].bed_idx == 0);
+    const BoundingBox a        = get_extents(selected[0].transformed_poly());
+    const BoundingBox b        = get_extents(selected[1].transformed_poly());
+    const double      actual   = unscale<double>((a.min - b.max).cwiseMax(b.min - a.max).maxCoeff());
+    const double      expected = sharing ? (gap > 0. ? gap : 2. * support) : 2. * (support + 3.5);
+    REQUIRE(actual == Approx(expected).margin(0.002));
 }
 
 TEST_CASE("Mixed raft packing never needs a second bed if ordinary spacing fits", "[Arrange][Raft][Compact]")

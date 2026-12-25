@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:28654dafc81832e3bcff55690171fb9775960a8475ca7c8f4371210c37c7e343",
-  "reason": "右上角仅存在于 CLI 调用中，工程继续保存各盘塔身坐标，未新增预设字段。"
+  "source_fingerprint": "sha256:272e50199dd5233338602704e18e7e2ef5603b02758484cf81e67391826b4695",
+  "reason": "2026-12-25 核对筏层轮廓、首层墙开关与图形界面导入工艺的基准，保留打包分支的 CLI 配置。"
 }
 -->
 
@@ -37,6 +37,8 @@
 
 ## 配置与约束
 
+工艺预设的 `raft_outline_type` 属于对象配置，取值为 `model、cura、rectangle`。旧预设缺少该键时使用 model。传统筏层保留该设置但不参与其几何生成。
+
 `model_inspection_mode` 是 CLI 配置定义中的字符串选项，默认 `full`，仅独立模型检查入口允许 `basic/full`；它不加入机型/耗材/工艺预设、不改变打印参数或 GUI 参数面板。用途见[模型修复](model-repair.md)的 App 基础检查模式。
 
 `variable_layer_height_min/max`仅属于CLIMisc，默认0，不是机型/耗材能力标定、不写入工艺/机器/项目配置。显式非零时与adaptive切片配对，原机型上下界仍约束生成器；GUI不新增控件或调用。普通CLI、省略参数的旧adaptive调用与资源默认值不变，实际验收见[质量策略记录](../validation/2026-10-22-bounded-quality-policy.md)。
@@ -58,6 +60,10 @@ Config 的反序列化与兼容替换规则决定未知／旧值如何处理；�
 PresetUpdater 在重载前经 check_and_save_current_preset_changes 处理未保存修改，用户取消后不继续重载。AppConfig::save 要求主线程并先写带 PID 的临时文件。缺父项、循环或坏 JSON 的隔离范围要回到实际加载入口；[向导](guide.md) 的单项跳过能力不能推断为所有加载路径共有。
 
 ## 修改与验证
+
+`raft_object_first_layer_wall_optimization` 属于 FFF 工艺的对象布尔项，注册于 `PrintObjectConfig` 和工艺预设列表。缺少该键且无上级覆盖时默认开启。关闭后沿用原墙层数、精准外墙和单层墙配置。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
+
+云端导入后的配置比较按真实的本地保存名调用 `find_preset(name, false, true)`，避免返回其他可见预设或选中项的编辑副本。打印机、耗材、工艺均使用 `PresetCollection::is_dirty` 的比较规则。机型目录和持久化逻辑未改动。
 
 `CLIConfig` 新增默认 false 的 `texture_repair`，仅用于显式纹理 OBJ 导出前的高级修复。它不是 FFF 工艺参数，不进入普通机型/耗材/工艺预设或 G-code；不改现有参数默认值、单位和覆盖顺序。具体约束见[CLI模块](cli.md)。
 

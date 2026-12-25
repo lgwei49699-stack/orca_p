@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:98f18465427de330c069b48b3780dfa58a2c55bb86bbb0a2e4a9e363bc945752",
-  "reason": "WipeTower2 复用整行清理算法估算占位，生成后以塔脚实测结果定位，换料序列不变。"
+  "source_fingerprint": "sha256:e3923a4698d5931ef58f930d82a57accf13d42d7e601e3b6203f6d1ee35810e6",
+  "reason": "2026-12-25 共享筏层分块仍检查工具和擦料塔，不改变换料、擦料塔外框定位和耗材分配。"
 }
 -->
 

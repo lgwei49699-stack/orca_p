@@ -3,10 +3,15 @@
 #include "../BoundingBox.hpp"
 #include "../ClipperUtils.hpp"
 #include "../ExtrusionEntity.hpp"
+#include "../Geometry/ConvexHull.hpp"
+#include "../PrintConfig.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <iterator>
+#include <limits>
 
 namespace Slic3r {
 namespace {
@@ -93,6 +98,99 @@ ExPolygons chunk_island(const ExPolygon& island, const RaftGeometryOptions& opti
 
 } // namespace
 
+Polygons make_raft_outline(Polygons footprint, RaftOutlineType type, const Polygons& contacts)
+{
+    if (type == RaftOutlineType::Model || footprint.empty())
+        return footprint;
+
+    const BoundingBox bounds = get_extents(footprint);
+    if (!bounds.defined || bounds.min.x() >= bounds.max.x() || bounds.min.y() >= bounds.max.y())
+        return footprint;
+    if (type == RaftOutlineType::Rectangle) {
+        // A 45-degree cut removes points whose Manhattan distance from the
+        // corner is less than the setback. Limit each corner independently
+        // so the original contact area stays supported, even on a small part.
+        const int64_t x0 = bounds.min.x(), x1 = bounds.max.x(), y0 = bounds.min.y(), y1 = bounds.max.y();
+        const int64_t limit   = std::min<int64_t>(scale_(4.), std::min(x1 - x0, y1 - y0) / 8);
+        const int64_t initial = contacts.empty() ? limit : 2 * limit;
+        int64_t       bl = initial, br = initial, tr = initial, tl = initial;
+        for (const Polygon& polygon : contacts.empty() ? footprint : contacts)
+            for (const Point& p : polygon.points) {
+                const int64_t left = p.x() - x0, right = x1 - p.x(), bottom = p.y() - y0, top = y1 - p.y();
+                bl = std::min(bl, left + bottom);
+                br = std::min(br, right + bottom);
+                tr = std::min(tr, right + top);
+                tl = std::min(tl, left + top);
+            }
+        // Keep half the available diagonal clearance around the contact
+        // area. If contacts are unknown, preserve the entire expanded area.
+        if (!contacts.empty()) {
+            const auto setback = [limit](int64_t distance) { return std::clamp<int64_t>(distance / 2, 0, limit); };
+            bl                 = setback(bl);
+            br                 = setback(br);
+            tr                 = setback(tr);
+            tl                 = setback(tl);
+        }
+        Points corners;
+        corners.reserve(8);
+        const auto add = [&corners](int64_t x, int64_t y) { corners.emplace_back(coord_t(x), coord_t(y)); };
+        add(x0 + bl, y0);
+        add(x1 - br, y0);
+        if (br > 0)
+            add(x1, y0 + br);
+        add(x1, y1 - tr);
+        if (tr > 0)
+            add(x1 - tr, y1);
+        add(x0 + tl, y1);
+        if (tl > 0)
+            add(x0, y1 - tl);
+        if (bl > 0)
+            add(x0, y0 + bl);
+        return {Polygon(std::move(corners))};
+    }
+
+    // A plain hull retains every vertex on a round wall. Intersect outward
+    // supporting lines instead: the resulting straight sides cannot cut into
+    // the footprint as an inscribed polygon simplification could. Adjacent
+    // normals have determinant one, so their intersections are exact integers.
+    struct Normal
+    {
+        int64_t x, y;
+    };
+    static constexpr std::array<Normal, 16> normals{{{1, 0},
+                                                     {2, 1},
+                                                     {1, 1},
+                                                     {1, 2},
+                                                     {0, 1},
+                                                     {-1, 2},
+                                                     {-1, 1},
+                                                     {-2, 1},
+                                                     {-1, 0},
+                                                     {-2, -1},
+                                                     {-1, -1},
+                                                     {-1, -2},
+                                                     {0, -1},
+                                                     {1, -2},
+                                                     {1, -1},
+                                                     {2, -1}}};
+    std::array<int64_t, normals.size()>     offsets;
+    offsets.fill(std::numeric_limits<int64_t>::lowest());
+    for (const Polygon& polygon : footprint)
+        for (const Point& point : polygon.points)
+            for (size_t i = 0; i < normals.size(); ++i)
+                offsets[i] = std::max(offsets[i], normals[i].x * point.x() + normals[i].y * point.y());
+
+    Points corners;
+    corners.reserve(normals.size());
+    for (size_t i = 0; i < normals.size(); ++i) {
+        const size_t j = (i + 1) % normals.size();
+        corners.emplace_back(coord_t(offsets[i] * normals[j].y - offsets[j] * normals[i].y),
+                             coord_t(normals[i].x * offsets[j] - normals[j].x * offsets[i]));
+    }
+    // Coincident intersections are common along flat faces.
+    return {Geometry::convex_hull(std::move(corners))};
+}
+
 RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
                                     const std::vector<double>&     phase_insets,
                                     const Polygons&                bed,
@@ -109,6 +207,8 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
         std::any_of(phase_insets.begin(), phase_insets.end(), [](double v) { return !std::isfinite(v) || v < 0.; }))
         return result;
 
+    ExPolygons base_gaps;
+    result.uncut_layers.reserve(layers.size());
     for (size_t i = 0; i < layers.size(); ++i) {
         if (cancel)
             cancel();
@@ -121,20 +221,31 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
         outline = opening_ex(outline, scale_(cleanup_width), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
         if (phase_insets[i] > 0.)
             outline = offset_ex(outline, -scale_(phase_insets[i]));
+        // Smoothing must never fill a printer exclusion, even if it fills a
+        // small raft hole. The downstream path clip also includes bead width.
         result.uncut_layers.push_back(intersection_ex(outline, bed));
-        ExPolygons sections;
-        if (options.segmented) {
+        const ExPolygons& uncut = result.uncut_layers.back();
+        if (options.segmented && i == 0) {
+            ExPolygons sections;
             for (const ExPolygon& island : outline) {
                 if (cancel)
                     cancel();
                 ExPolygons part = chunk_island(island, options, result.layer_cuts[i], cancel);
                 sections.insert(sections.end(), std::make_move_iterator(part.begin()), std::make_move_iterator(part.end()));
             }
-        } else
-            sections = std::move(outline);
-        // Smoothing must never fill a printer exclusion, even if it fills a
-        // small raft hole. The downstream path clip also includes bead width.
-        result.layers[i] = intersection_ex(sections, bed);
+            result.layers[i] = intersection_ex(sections, bed);
+            // Only project material actually removed from this base. Extending
+            // a bounding-box cut could slice an unrelated island inside a hole.
+            if (layers.size() > 1 && result.layer_cuts[i] > 0)
+                base_gaps = diff_ex(uncut, result.layers[i]);
+        } else if (!base_gaps.empty() && !intersection_ex(uncut, base_gaps).empty()) {
+            // Upper outlines can shrink below the threshold or split into
+            // smaller islands. Keep the base cut positions in both cases.
+            result.layers[i]     = diff_ex(uncut, base_gaps);
+            result.layer_cuts[i] = result.layer_cuts.front();
+        } else {
+            result.layers[i] = uncut;
+        }
         result.changed |= different(layers[i], result.layers[i]);
     }
     return result;

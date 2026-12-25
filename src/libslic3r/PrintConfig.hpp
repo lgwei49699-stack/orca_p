@@ -145,6 +145,13 @@ enum class RaftMode
     CuraV1,
 };
 
+enum class RaftOutlineType
+{
+    Model,
+    Cura,
+    Rectangle,
+};
+
 enum SupportMaterialPattern {
     smpDefault,
     smpRectilinear, smpRectilinearGrid, smpHoneycomb,
@@ -462,6 +469,7 @@ CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(InfillPattern)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(IroningType)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SlicingMode)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(RaftMode)
+CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(RaftOutlineType)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SupportMaterialPattern)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SupportMaterialStyle)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SupportMaterialInterfacePattern)
@@ -846,6 +854,8 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat,               raft_base_speed))
     ((ConfigOptionInt,                 raft_base_wall_count))
     ((ConfigOptionFloat,               raft_contact_distance))
+    ((ConfigOptionBool,                raft_object_first_layer_wall_optimization))
+    ((ConfigOptionEnum<RaftOutlineType>, raft_outline_type))
     ((ConfigOptionBool,                raft_segmented))
     ((ConfigOptionFloat,               raft_chunk_size))
     ((ConfigOptionFloat,               raft_chunk_gap))

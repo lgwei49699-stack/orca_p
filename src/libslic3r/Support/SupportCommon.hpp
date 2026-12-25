@@ -7,6 +7,8 @@
 #include "SupportLayer.hpp"
 #include "SupportParameters.hpp"
 
+#include <map>
+
 namespace Slic3r {
 
 class PrintObject;
@@ -18,6 +20,10 @@ Polygons raft_printable_area(const PrintObject& object);
 
 // Clip a physical raft phase, reporting an error if it is completely removed.
 ExPolygons clip_raft_areas_to_bed(const ExPolygons& areas, const Polygons& bed);
+
+// Unexpanded model slices and support landings in object coordinates.
+// Each enabled phase is offset directly from their union, before plate merging and cuts.
+std::map<RaftPhase, ExPolygons> make_cura_raft_outlines(const PrintObject& object, const Polygons& contacts, const Polygons& bed);
 
 // Keep the full extrusion width of raft paths inside the bed. Called after support
 // generation, before path simplification; ordinary support layers are not trimmed.
@@ -58,15 +64,15 @@ std::pair<SupportGeneratorLayersPtr, SupportGeneratorLayersPtr> generate_interfa
 
 // Generate raft layers, also expand the 1st support layer
 // in case there is no raft layer to improve support adhesion.
-SupportGeneratorLayersPtr generate_raft_base(
-	const PrintObject				&object,
-	const SupportParameters			&support_params,
-	const SlicingParameters			&slicing_params,
-	const SupportGeneratorLayersPtr &top_contacts,
-	const SupportGeneratorLayersPtr &interface_layers,
-	const SupportGeneratorLayersPtr &base_interface_layers,
-	const SupportGeneratorLayersPtr &base_layers,
-	SupportGeneratorLayerStorage    &layer_storage);
+// In Cura V1 the support lists are rebased on the last Surface layer.
+SupportGeneratorLayersPtr generate_raft_base(const PrintObject&            object,
+                                             const SupportParameters&      support_params,
+                                             const SlicingParameters&      slicing_params,
+                                             SupportGeneratorLayersPtr&    top_contacts,
+                                             SupportGeneratorLayersPtr&    interface_layers,
+                                             SupportGeneratorLayersPtr&    base_interface_layers,
+                                             SupportGeneratorLayersPtr&    base_layers,
+                                             SupportGeneratorLayerStorage& layer_storage);
 
 void tree_supports_generate_paths(ExtrusionEntitiesPtr &dst, const Polygons &polygons, const Flow &flow,
                                   const SupportParameters &support_params, double flow_ratio = 1.);

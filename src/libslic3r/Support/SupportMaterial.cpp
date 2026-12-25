@@ -2801,9 +2801,10 @@ SupportGeneratorLayersPtr PrintObjectSupportMaterial::raft_and_intermediate_supp
 #endif
 
     // Generate intermediate layers.
-    // The first intermediate layer is the same as the 1st layer if there is no raft,
-    // or the bottom of the first intermediate layer is aligned with the bottom of the raft contact layer.
-    // Intermediate layers are always printed with a normal extrusion flow (non-bridging).
+    // Schedule the full interval above a Cura raft. Cutting the first layer
+    // of a legacy interval at the top afterwards can leave a wafer-thin step.
+    const coordf_t support_floor     = m_slicing_params.cura_raft_mode ? m_slicing_params.raft_contact_top_z :
+                                                                         m_slicing_params.raft_interface_top_z;
     size_t idx_layer_object = 0;
     size_t idx_extreme_first = 0;
     if (! extremes.empty() && std::abs(extremes.front()->extreme_z() - m_slicing_params.raft_interface_top_z) < EPSILON) {
@@ -2832,8 +2833,11 @@ SupportGeneratorLayersPtr PrintObjectSupportMaterial::raft_and_intermediate_supp
         assert(extr2z >= m_slicing_params.raft_interface_top_z + EPSILON);
         assert(extr2z >= m_slicing_params.first_print_layer_height + EPSILON);
         SupportGeneratorLayer      *extr1  = (idx_extreme == idx_extreme_first) ? nullptr : extremes[idx_extreme - 1];
-        // Fuse a support layer firmly to the raft top interface (not to the raft contacts).
-        coordf_t      extr1z = (extr1 == nullptr) ? m_slicing_params.raft_interface_top_z : extr1->extreme_z();
+        // With zero air gap a synchronized contact can itself start at
+        // the raft top. No intermediate layer fits below that contact.
+        if (m_slicing_params.cura_raft_mode && extr2z <= support_floor + EPSILON)
+            continue;
+        coordf_t extr1z = (extr1 == nullptr) ? support_floor : extr1->extreme_z();
         assert(extr2z >= extr1z);
         assert(extr2z > extr1z || (extr1 != nullptr && extr2->layer_type == SupporLayerType::BottomContact));
         if (std::abs(extr1z) < EPSILON) {
@@ -2861,13 +2865,19 @@ SupportGeneratorLayersPtr PrintObjectSupportMaterial::raft_and_intermediate_supp
             // Find the first object layer, which has its print_z in this support Z range.
             while (idx_layer_object < object.layers().size() && object.layers()[idx_layer_object]->print_z < extr1z + EPSILON)
                 ++ idx_layer_object;
-            if (idx_layer_object == 0 && extr1z == m_slicing_params.raft_interface_top_z) {
-                // Insert one base support layer below the object.
-                SupportGeneratorLayer &layer_new = layer_storage.allocate(SupporLayerType::Intermediate);
-                layer_new.print_z  = m_slicing_params.object_print_z_min;
-                layer_new.bottom_z = m_slicing_params.raft_interface_top_z;
-                layer_new.height   = layer_new.print_z - layer_new.bottom_z;
-                intermediate_layers.push_back(&layer_new);
+            if (idx_layer_object == 0 && extr1z == support_floor &&
+                (!m_slicing_params.cura_raft_mode || m_slicing_params.object_print_z_min > support_floor + EPSILON)) {
+                // Like tree supports, span a large Cura air gap in printable
+                // steps and meet the first object layer at exactly its bottom.
+                const double gap   = m_slicing_params.object_print_z_min - support_floor;
+                const int    steps = m_slicing_params.cura_raft_mode ? int(std::ceil(gap / m_slicing_params.max_suport_layer_height)) : 1;
+                for (int i = 0; i < steps; ++i) {
+                    auto& layer    = layer_storage.allocate(SupporLayerType::Intermediate);
+                    layer.bottom_z = i == 0 ? support_floor : intermediate_layers.back()->print_z;
+                    layer.print_z  = i + 1 == steps ? m_slicing_params.object_print_z_min : support_floor + gap * (i + 1) / steps;
+                    layer.height   = layer.print_z - layer.bottom_z;
+                    intermediate_layers.push_back(&layer);
+                }
             }
             // Emit all intermediate support layers synchronized with object layers up to extr2z.
             for (; idx_layer_object < object.layers().size() && object.layers()[idx_layer_object]->print_z < extr2z + EPSILON; ++ idx_layer_object) {

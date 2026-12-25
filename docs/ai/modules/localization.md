@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:e31eceac1556f2a7033be1afd1658fa87e7b0481f28f2b8ff0c7c83ef4220034",
-  "reason": "已核对右上角坐标、零旋转要求及越界消息的中英文翻译。"
+  "source_fingerprint": "sha256:59abb9949cf6d30c90a0c83ec832d5371dc16ee3e131bfb9a86a7ed0b38dcc82",
+  "reason": "2026-12-25 合并筏层轮廓、外扩、分块和首层墙的中英文文案，保留发布分支界面与 CLI 翻译。"
 }
 -->
 
@@ -68,6 +68,8 @@ MeshLib 本机评估 CLI 帮助移除worker路径，说明同进程SDK、协作�
 
 ## 配置与约束
 
+“筏层轮廓类型”对应 Raft outline type，选项为 Orca 风格、Cura 风格、倒角矩形。第一项独立翻译 Orca-style，其他界面的 Model 仍显示“模型”。第三项英文为 Chamfered Rectangle，提示说明在空间允许时将四角切出 45° 斜边。轮廓及三个阶段的外扩提示均说明取模型首层和支撑落脚区。
+
 云预设按机器隔离新增跨机型覆盖保护和未绑定机型的英文原文及简中翻译：前者引导使用“另存为”保留原参数，后者拒绝缺少机器绑定的云工艺。保留修复 CLI 既有翻译；msgfmt 通过不能代替真实弹窗中英文排版验收。
 
 切片包导出新增 `The selected plates do not have valid G-code. Please slice them again before exporting.`，简中为“所选打印盘没有有效的 G-code，请重新切片后再导出。”；不将普通未切片工程保存错误地提示为必须切片。生成资源与应用需使用同一工作目录，新增文案 GUI 手测按最新交接执行。
@@ -81,6 +83,8 @@ MeshLib 本机评估 CLI 帮助移除worker路径，说明同进程SDK、协作�
 缺翻译通常回退英文，格式占位符不匹配则可能运行出错；fuzzy 条目不代表翻译一定被发布。不能批量覆盖无关语言消除检查噪声。
 
 ## 修改与验证
+
+见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 
 纹理修复选择、显式失败提示、当前盘/全部盘修复菜单和 CLI texture-repair 参数已同步英文原文及简中；其他语言沿用英文回退。本轮 msgfmt 检查与真实 GUI 手测分列于[当前交接](../validation/2026-10-31-cgal-621-upgrade.md)。
 

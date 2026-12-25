@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:6b0f9e26e2229f6082afc51a19578d24b9606c426a0a32abbd20ad7d58fa7672",
-  "reason": "擦料塔的加强筋参与外框计算，模型墙的周长、线宽及 Arachne 生成规则不变。"
+  "source_fingerprint": "sha256:c79842dbea820926ab7c7e3851ea4fa1746a0ce96d88a0eb66e3776a4d270f9e",
+  "reason": "2026-12-25 筏上第一模型层独立应用至少四圈墙与精准外墙开关。筏层本身沿用各阶段墙数。"
 }
 -->
 
@@ -39,6 +39,8 @@ PerimeterGenerator 选择经典墙或 Arachne；WallToolPaths 根据边界及 be
 过短线过滤会影响模型挤出数量，不能为匹配历史 G-code 简单关闭过滤。未初始化字段造成的不稳定应修默认值，并用相同配置、构建身份与重复切片对照。
 
 ## 修改与验证
+
+`LayerRegion::make_perimeters` 在筏上模型第一层给经典墙和 Arachne 传入局部配置。开启优化时使用 `max(4, wall_loops)`，关闭精准外墙以及首层和顶面单墙限制。窄区仍受几何和线宽约束，进入螺旋走线的层保留原规则。其他层和共享配置不变。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
 
 改参数工厂和 Fill 的调用同时审阅；比较模型挤出坐标、线宽、挤出量与顺序，单看总时间不够。GUI 单位说明与 CLI 存储值需保持一致。
 

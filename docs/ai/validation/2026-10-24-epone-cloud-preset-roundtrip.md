@@ -1,5 +1,24 @@
 # EPONE 云端工艺导入参数丢失修复
 
+## 2026-12-17 云端工艺保存按钮复核
+
+已完成代码和 Windows x64 Release 构建，云工艺自动化回归通过。真实云端导入和 GUI 按钮交互待验证。基准为 `master/53aa25bb1` 和本地已有的 `Plater.cpp` 快照逻辑，保留原有构建、模型检查及其他文件改动。CodeGraph MCP 未暴露，PATH、用户常用位置和工作目录未发现可用 CLI 或索引，按模块文档和源码定位。
+
+### 变更与验证
+
+- 导入完成会恢复原工艺 A。现在新建、替换和另存为都明确传入本次保存的工艺名 B，使用 B 已保存的配置做比较。找不到目标时回退到本地预设判断。上传成功则按对应编辑值更新。三类配置沿用 `PresetCollection::is_dirty`。未改动机型隔离、持久化格式或导入前的选择。
+- VS 2022 x64 Release 构建命令为 `cmake --build build --config Release --target libslic3r_gui --parallel 2`，再由 MSBuild 单独链接 `build/src/OrcaSlicer.vcxproj`。首次因 `Preset` 默认构造不可访问出现 C2280，显式指定预设类型后构建、链接均退出 0。新 DLL 已放入构建目录，SHA256 为 `b6647c30583ce979aefa9d717a240a5d459966c1b3cd9e23cd318c986134d452`。原窗口继续使用旧 DLL。日志在 `build/diagnostics/cloud-import-20261217` 下的 `gui.log` 和 `link.log`。
+- 完整 `libslic3r_tests` 编译在无关的 `test_model_reconstruction.cpp:328` 遇到 Windows 宏名 `far` 冲突，见 `tests-build.log`。用临时 MSBuild 目标选择原项目的测试入口、EPONE、3MF 三个编译单元，链接相同核心，见 `focused-build.log`。测试程序 SHA256 为 `5d9b2137557ee3358a4b8d95bb53d2504ed09c907e32e26221f6699d94b37ee1`。隔离用户目录中 `[CloudBaseline]` 通过 1 例 55 条断言，`[EPONE],[GFDCloud]` 通过 9 例 1378 条断言。包含 A/B 选择、修改与还原、替换、另存为、保存后的编辑值、缺失目标和机型分目录重载，见 `baseline.log`、`epone-cloud.log`。
+- 扩大到 `[EPONE],[3mf]` 有 5 例失败，其中 23 条断言涉及 G-code 文本换行，另 1 条是输入流未关闭导致替换被拒绝。仅在诊断目录的测试副本改为二进制写入和及时关闭输入流，复测 28 例、1977 条断言全部通过。仓库的 3MF 测试未修改，原结果与对照见 `regression.log` 和 `windows-regression.log`。
+- CLI 没有云方案导入管理或“保存配置”按钮。用同一新 DLL、EPONE 0.4 喷嘴、0.20 mm 工艺、`--raft-mode cura_v1 --raft-outline-type model --raft-segmented 0` 重切 44 × 40 × 1.2 mm L 形件。退出 0，3565 条 G0 至 G3 指令与改动前一致。结果在诊断目录的 `cli` 下，输入和原命令见同级 `raft-outline-20261217/cli-usage/L-model/cmd.txt`。
+
+### GUI 待验证步骤
+
+1. 保存工作后关闭原窗口，启动 `E:\workspaces\Orca\Orca_gfd\orca-slicer\build\src\Release\orca-slicer.exe`。用简体中文、新建单盘空工程，选择 EPONE 0.4 nozzle 和 EPONE-PLA，保持参数面板展开。此检查不需要模型、切片或实际上传。
+2. 选层高 0.20 mm 的工艺 A，通过“云端导入”新建另一份同机型工艺 B（例如 0.16 mm），只导入工艺。完成后仍选中 A。手动选择 B，层高应为 B 的值，“保存配置”应隐藏。
+3. 保持机型和耗材不变，将 B 的层高改为 0.20 mm，按钮应出现。还原到 0.16 mm 应隐藏。再从 A 切回 B，应保持隐藏。对测试工艺重复替换、另存为 C，分别按新保存的值检查。勿覆盖正式预设。
+4. 切到 EPONE Plus 并选对应耗材，在该机型上重复导入和切换，再切回 EPONE。确认各机型只显示兼容工艺，未修改的 B 不触发按钮。异常时记录操作时间、机型、工艺名称、参数及按钮截图，核对同时间段日志中的 `GFD recorded imported cloud config state` 和 `GFD dirty imported cloud config state`。
+
 ## 2026-11-20 master 截图零线宽复查（分析完成）
 
 - 基准：`master/bd2096893ae4594bbeaa198b604c5274508b6413`，工作目录 `orca-slicer-soft`。本轮只读日志、源码、云包和本地用户预设；未改业务代码、云端数据或用户配置，未提交。开始时已有 README、多材料文档、result.json 及三份未跟踪验证资料，均保留。

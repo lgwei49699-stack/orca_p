@@ -1,6 +1,7 @@
 #include "RaftMerge.hpp"
 #include "RaftGeometry.hpp"
 
+#include "../AABBTreeLines.hpp"
 #include "../ClipperUtils.hpp"
 #include "../Fill/FillRectilinear.hpp"
 #include "../GCode/ConflictChecker.hpp"
@@ -138,10 +139,31 @@ int raft_extruder(const RaftSlice& slice)
     return extruders.size() == 1 ? int(extruders.front()) : -1;
 }
 
-bool same_recipe(const RaftSlice& a, const RaftSlice& b, bool raft_only = false)
+enum class RaftUse { Merge, Segmented };
+
+// Match GCode::_extrude for raft paths. Only the first physical
+// layer inherits initial_layer_acceleration, even on a multi-layer base.
+double raft_layer_acceleration(const RaftSlice& slice)
 {
-    if (!can_regenerate(a, raft_only) || !can_regenerate(b, raft_only) || a.phase() != b.phase() ||
-        !same_value(a.layer().print_z, b.layer().print_z) || !same_value(a.layer().height, b.layer().height))
+    const auto& cfg = slice.raft->object->config();
+    if (cfg.default_acceleration.value <= 0. || slice.layer().id() != slice.plan_index())
+        return 0.; // Unknown or firmware-controlled.
+    double acceleration = 0.;
+    switch (slice.phase()) {
+    case RaftPhase::Base: acceleration = cfg.raft_base_acceleration.value; break;
+    case RaftPhase::Interface: acceleration = cfg.raft_interface_acceleration.value; break;
+    case RaftPhase::Surface: acceleration = cfg.raft_surface_acceleration.value; break;
+    }
+    if (acceleration > 0.)
+        return acceleration;
+    if (slice.layer().id() == 0 && std::abs(slice.layer().bottom_z()) < EPSILON && cfg.initial_layer_acceleration.value > 0.)
+        return cfg.initial_layer_acceleration.value;
+    return cfg.default_acceleration.value;
+}
+
+bool same_recipe_settings(const RaftSlice& a, const RaftSlice& b, RaftUse use = RaftUse::Merge)
+{
+    if (a.phase() != b.phase() || !same_value(a.layer().print_z, b.layer().print_z) || !same_value(a.layer().height, b.layer().height))
         return false;
     const int tool = raft_extruder(a);
     if (tool < 0 || tool != raft_extruder(b))
@@ -163,18 +185,23 @@ bool same_recipe(const RaftSlice& a, const RaftSlice& b, bool raft_only = false)
                                                                "raft_surface_";
     const auto&       ca     = a.raft->object->config();
     const auto&       cb     = b.raft->object->config();
-    for (const char* suffix : {"speed", "acceleration", "fan_speed"}) {
+    for (const char* suffix : {"speed", "fan_speed"}) {
         const std::string key = prefix + suffix;
         if (ca.opt_serialize(key) != cb.opt_serialize(key))
             return false;
     }
-    // Conservative grouping for motion fallbacks. Differing values partition
-    // the overlap without changing either object's settings or raising a warning.
-    for (const char* key : {"default_acceleration", "initial_layer_acceleration", "default_jerk", "initial_layer_jerk"})
+    for (const char* key : {"default_jerk", "initial_layer_jerk"})
         if (ca.opt_serialize(key) != cb.opt_serialize(key))
             return false;
-    return true;
+    if (use == RaftUse::Segmented && raft_layer_acceleration(a) > 0. && raft_layer_acceleration(b) > 0.)
+        return true;
+    // Keep the original merger and firmware-controlled paths strict.
+    return ca.opt_serialize(prefix + "acceleration") == cb.opt_serialize(prefix + "acceleration") &&
+           ca.opt_serialize("default_acceleration") == cb.opt_serialize("default_acceleration") &&
+           ca.opt_serialize("initial_layer_acceleration") == cb.opt_serialize("initial_layer_acceleration");
 }
+
+bool same_recipe(const RaftSlice& a, const RaftSlice& b) { return can_regenerate(a) && can_regenerate(b) && same_recipe_settings(a, b); }
 
 void translate_paths(ExtrusionEntityCollection& paths, const Point& shift)
 {
@@ -194,13 +221,29 @@ void translate_paths(ExtrusionEntityCollection& paths, const Point& shift)
     }
 }
 
+bool segmented_raft(const PrintObjectConfig& config) { return config.raft_mode.value == RaftMode::CuraV1 && config.raft_segmented.value; }
+
 struct MergedLayer
 {
     std::vector<RaftSlice>    sources;
     ExtrusionEntityCollection paths;
     ExPolygons                areas;
     bool                      preserve_support = false;
+
+    bool segmented() const
+    {
+        return std::any_of(sources.begin(), sources.end(),
+                           [](const RaftSlice& source) { return segmented_raft(source.raft->object->config()); });
+    }
 };
+
+size_t raft_island_at(const Point& point, const ExPolygons& islands, const std::vector<BoundingBox>& bounds)
+{
+    for (size_t i = 0; i < islands.size(); ++i)
+        if (bounds[i].contains(point) && islands[i].contains(point))
+            return i;
+    return islands.size();
+}
 
 // Keep a finished chunk atomic for G-code's recursive support-path ordering.
 // Classify only paths already clipped to the disjoint solid regions, so a leaf
@@ -210,9 +253,7 @@ bool group_raft_paths_by_island(ExtrusionEntityCollection& paths, const ExPolygo
 {
     if (islands.size() < 2 || paths.empty())
         return true;
-    std::vector<BoundingBox> bounds;
-    for (const ExPolygon& island : islands)
-        bounds.push_back(get_extents(island));
+    const auto                                          bounds     = get_extents_vector(islands);
     const size_t                                        unassigned = islands.size();
     const std::function<size_t(const ExtrusionEntity&)> owner      = [&](const ExtrusionEntity& entity) -> size_t {
         cancel();
@@ -226,11 +267,7 @@ bool group_raft_paths_by_island(ExtrusionEntityCollection& paths, const ExPolygo
             }
             return common;
         }
-        const Point& point = entity.first_point();
-        for (size_t i = 0; i < islands.size(); ++i)
-            if (bounds[i].contains(point) && islands[i].contains(point))
-                return i;
-        return unassigned;
+        return raft_island_at(entity.first_point(), islands, bounds);
     };
     std::vector<ExtrusionEntityCollection>            groups(islands.size());
     const std::function<bool(const ExtrusionEntity&)> append = [&](const ExtrusionEntity& entity) {
@@ -315,8 +352,7 @@ void generate_shared_paths(MergedLayer& result, const BoundingBox& bounds, const
     const size_t generated_entities = result.paths.entities.size();
     translate_paths(result.paths, fill_origin);
     clip_raft_paths_to_area(result.paths, intersection(to_polygons(result.areas), bed), uncut_areas != nullptr);
-    if (uncut_areas != nullptr && source.raft->object->config().raft_segmented.value &&
-        !group_raft_paths_by_island(result.paths, result.areas, [&source] {
+    if (uncut_areas != nullptr && result.segmented() && !group_raft_paths_by_island(result.paths, result.areas, [&source] {
             if (source.raft->object->print()->canceled())
                 throw CanceledException();
         }))
@@ -333,11 +369,252 @@ bool geometry_requested(const PrintObjectConfig& config)
     return config.raft_mode.value == RaftMode::CuraV1 && (config.raft_segmented.value || config.raft_smoothing.value > 0.);
 }
 
-bool same_geometry_options(const PrintObjectConfig& a, const PrintObjectConfig& b)
+// Only enabled members supply the chunk settings. The path owner can have segmentation off.
+bool merge_geometry_options(RaftGeometryOptions& options, const PrintObjectConfig& config)
 {
-    return a.raft_segmented.value == b.raft_segmented.value && same_value(a.raft_smoothing.value, b.raft_smoothing.value) &&
-           (!a.raft_segmented.value ||
-            (same_value(a.raft_chunk_size.value, b.raft_chunk_size.value) && same_value(a.raft_chunk_gap.value, b.raft_chunk_gap.value)));
+    if (!same_value(options.smoothing, config.raft_smoothing.value))
+        return false;
+    if (!segmented_raft(config))
+        return true;
+    if (options.segmented)
+        return same_value(options.chunk_size, config.raft_chunk_size.value) && same_value(options.chunk_gap, config.raft_chunk_gap.value);
+    options.segmented  = true;
+    options.chunk_size = config.raft_chunk_size.value;
+    options.chunk_gap  = config.raft_chunk_gap.value;
+    return true;
+}
+
+// Group by real uncut base outlines. A small gap can only be closed between
+// compatible, opted-in groups. An overlap group's opt-in is still collective.
+constexpr double MAX_BASE_GAP_MM = 30.;
+
+struct NearbyBase
+{
+    std::vector<size_t> members;
+    ExPolygons          base;
+};
+
+struct BaseIsland
+{
+    size_t                              group;
+    ExPolygon                           area;
+    BoundingBox                         bounds;
+    AABBTreeLines::LinesDistancer<Line> edges;
+};
+
+// The minimum between two disjoint polygon boundaries is attained by a
+// vertex and an edge. Sample edge centres too to break ties along flat sides.
+Line nearest_base_edges(const BaseIsland& a, const BaseIsland& b, const Print& print)
+{
+    Line        best(Point(0, 0), Point(0, 0));
+    const Vec2d center_sum = a.bounds.center().cast<double>() + b.bounds.center().cast<double>();
+    double      gap = std::numeric_limits<double>::max(), score = gap;
+    const auto  visit = [&](const BaseIsland& from, const BaseIsland& to) {
+        for (const Line& edge : from.edges.get_lines()) {
+            if (print.canceled())
+                throw CanceledException();
+            for (const Point& p : {edge.a, edge.midpoint()}) {
+                const auto [d, index, q] = to.edges.distance_from_lines_extra<false>(p);
+                if (!std::isfinite(d) || d > gap)
+                    continue;
+                const double s = (p.cast<double>() + q - center_sum).squaredNorm();
+                if (d < gap || s < score) {
+                    best  = Line(p, Point(q));
+                    gap   = d;
+                    score = s;
+                }
+            }
+        }
+    };
+    visit(a, b);
+    visit(b, a);
+    return best;
+}
+
+using RaftGroups = std::map<size_t, std::vector<size_t>>;
+
+std::vector<NearbyBase> nearby_bases(Print& print, std::vector<PlacedRaft>& placed, const RaftGroups& groups, const Polygons& bed)
+{
+    if (print.extruders().size() != 1 || (print.has_wipe_tower() && print.enable_timelapse_print()))
+        return {};
+
+    struct Recipe
+    {
+        RaftGeometryOptions    options;
+        std::vector<RaftSlice> layers;
+    };
+    std::vector<Recipe>     recipes(placed.size());
+    std::vector<BaseIsland> islands;
+    for (const auto& [id, members] : groups) {
+        if (print.canceled())
+            throw CanceledException();
+        auto& recipe             = recipes[id];
+        recipe.options.smoothing = placed[id].object->config().raft_smoothing.value;
+        if (!std::all_of(members.begin(), members.end(),
+                         [&](size_t i) {
+                             return placed[i].parameters && merge_geometry_options(recipe.options, placed[i].object->config());
+                         }) ||
+            !recipe.options.segmented)
+            continue;
+        const auto& slicing = placed[id].object->slicing_parameters();
+        for (size_t i = 0; i < slicing.raft_layers(); ++i) {
+            const auto& layers = placed[id].layers;
+            auto        it     = std::find_if(layers.begin(), layers.end(),
+                                              [&](const SupportLayer* l) { return same_value(l->print_z, slicing.raft_layer_print_z(i)); });
+            if (it == layers.end())
+                break;
+            recipe.layers.push_back({&placed[id], size_t(it - layers.begin()), i});
+        }
+        if (recipe.layers.size() != slicing.raft_layers() || recipe.layers.empty())
+            continue;
+        ExPolygons base;
+        for (size_t i : members) {
+            auto&       raft = placed[i];
+            const auto& plan = raft.object->slicing_parameters();
+            if (!plan.raft_layers()) {
+                base.clear();
+                break;
+            }
+            const auto first = std::find_if(raft.layers.begin(), raft.layers.end(), [&](const SupportLayer* layer) {
+                return same_value(layer->print_z, plan.raft_layer_print_z(0));
+            });
+            if (first == raft.layers.end()) {
+                base.clear();
+                break;
+            }
+            const auto* layer = *first;
+            ExPolygons  areas = layer->raft_geometry_outline.empty() ? layer->raft_outline : layer->raft_geometry_outline;
+            translate(areas, raft.shift);
+            base.insert(base.end(), std::make_move_iterator(areas.begin()), std::make_move_iterator(areas.end()));
+        }
+        for (auto& part : intersection_ex(union_ex(base), bed)) {
+            const auto bounds = get_extents(part);
+            auto       lines  = to_lines(part);
+            if (!lines.empty())
+                islands.push_back({id, std::move(part), bounds, AABBTreeLines::LinesDistancer<Line>(std::move(lines))});
+        }
+    }
+    if (islands.size() < 2)
+        return {};
+    // Islands of a single model may be far apart. Keep their geometry
+    // components separate, while still emitting each source layer just once.
+    std::vector<size_t> component(islands.size()), batch(placed.size());
+    std::iota(component.begin(), component.end(), 0);
+    std::iota(batch.begin(), batch.end(), 0);
+    const auto root = [](std::vector<size_t>& parent, size_t i) {
+        while (parent[i] != i) {
+            parent[i] = parent[parent[i]];
+            i         = parent[i];
+        }
+        return i;
+    };
+    const double                         max_gap = scaled<double>(MAX_BASE_GAP_MM);
+    std::vector<std::pair<size_t, Line>> joins;
+    for (size_t i = 0; i < islands.size(); ++i) {
+        const auto& a = islands[i];
+        for (size_t j = i + 1; j < islands.size(); ++j) {
+            const auto& b     = islands[j];
+            const Vec2d delta = (a.bounds.min - b.bounds.max).cwiseMax(b.bounds.min - a.bounds.max).cwiseMax(0).cast<double>();
+            if (delta.squaredNorm() > max_gap * max_gap || root(component, i) == root(component, j))
+                continue;
+            const auto& ra = recipes[a.group];
+            const auto& rb = recipes[b.group];
+            if (a.group != b.group &&
+                (!same_value(ra.options.chunk_size, rb.options.chunk_size) || !same_value(ra.options.chunk_gap, rb.options.chunk_gap) ||
+                 !same_value(ra.options.smoothing, rb.options.smoothing) || ra.layers.size() != rb.layers.size() ||
+                 !std::equal(ra.layers.begin(), ra.layers.end(), rb.layers.begin(),
+                             [](const RaftSlice& x, const RaftSlice& y) { return same_recipe_settings(x, y, RaftUse::Segmented); })))
+                continue;
+            const Line axis = nearest_base_edges(a, b, print);
+            if (axis.length() > max_gap)
+                continue;
+            component[root(component, j)] = root(component, i);
+            batch[root(batch, b.group)]   = root(batch, a.group);
+            joins.emplace_back(i, axis);
+        }
+    }
+    std::map<size_t, NearbyBase> merged;
+    std::map<size_t, Lines>      axes;
+    for (const auto& [i, line] : joins) {
+        axes[root(component, i)].push_back(line);
+        merged.try_emplace(root(batch, islands[i].group));
+    }
+    std::map<size_t, ExPolygons> parts;
+    for (size_t i = 0; i < islands.size(); ++i)
+        if (merged.count(root(batch, islands[i].group)))
+            parts[root(component, i)].push_back(std::move(islands[i].area));
+    for (const auto& [i, areas] : parts) {
+        if (print.canceled())
+            throw CanceledException();
+        const size_t id = root(batch, islands[i].group);
+        if (!merged.count(id))
+            continue;
+        ExPolygons outline = areas;
+        if (areas.size() > 1) {
+            // Round closing fills the space between neighbouring feet without
+            // taking the convex hull of the entire plate. Retain original edges.
+            const auto close = [&](const ExPolygons& input) {
+                return union_ex(input, closing_ex(input, max_gap * 0.5, jtRound, scale_(0.04)));
+            };
+            outline            = close(areas);
+            const double width = recipes[id].layers.front().raft->parameters->raft_flow(RaftPhase::Base).width();
+            if (outline.size() > 1 || offset_ex(outline, -scale_(2. * width)).size() != 1) {
+                // At the radius limit the offsets may only touch at one point.
+                // Give that neck room for a pair of walls on each side BEFORE
+                // closing. It participates in the same cuts, walls and infill.
+                Polygons extended = to_polygons(areas);
+                for (const Line& axis : axes.at(i))
+                    if (axis.a != axis.b)
+                        polygons_append(extended, offset(Polyline(axis.a, axis.b), scale_(2. * width), jtRound, scale_(0.001),
+                                                         ClipperLib::etOpenRound));
+                outline = close(union_ex(extended));
+            }
+            outline = intersection_ex(outline, bed);
+            if (outline.size() != 1) {
+                merged.erase(id);
+                continue;
+            }
+        }
+        auto& dst = merged.at(id).base;
+        dst.insert(dst.end(), std::make_move_iterator(outline.begin()), std::make_move_iterator(outline.end()));
+    }
+    for (const auto& [id, members] : groups) {
+        auto it = merged.find(root(batch, id));
+        if (it != merged.end())
+            it->second.members.insert(it->second.members.end(), members.begin(), members.end());
+    }
+    std::vector<NearbyBase> result;
+    for (auto& [id, plan] : merged) {
+        std::sort(plan.members.begin(), plan.members.end());
+        result.push_back(std::move(plan));
+    }
+    return result;
+}
+
+// A layer can contain many small, widely separated islands. Do not run
+// Clipper over the entire plate once per island.
+bool touches_material(const ExPolygon& island, const ExPolygons& material, const std::vector<BoundingBox>& bounds)
+{
+    const auto box = get_extents(island);
+    for (size_t i = 0; i < material.size(); ++i)
+        if (box.overlap(bounds[i]) && !intersection_ex(ExPolygons{island}, ExPolygons{material[i]}).empty())
+            return true;
+    return false;
+}
+
+// Each leaf is continuous. Drop only complete components of deposited material,
+// never individual unsupported portions of a path that bridges two supports.
+void remove_detached_paths(ExtrusionEntityCollection& paths, const ExPolygons& detached, const std::vector<BoundingBox>& bounds)
+{
+    for (size_t i = paths.entities.size(); i-- > 0;) {
+        auto* entity = paths.entities[i];
+        if (auto* group = dynamic_cast<ExtrusionEntityCollection*>(entity)) {
+            remove_detached_paths(*group, detached, bounds);
+            if (group->empty())
+                paths.remove(i);
+        } else if (raft_island_at(entity->first_point(), detached, bounds) != detached.size())
+            paths.remove(i);
+    }
 }
 
 // Keep the existing merger as the baseline. Only replace a complete compatible
@@ -348,7 +625,8 @@ bool apply_raft_geometry(Print&                          print,
                          std::vector<MergedLayer>&       batches,
                          const std::vector<MergedLayer>& pending,
                          const BoundingBox&              bounds,
-                         const Polygons&                 bed)
+                         const Polygons&                 bed,
+                         const ExPolygons*               shared_base = nullptr)
 {
     if (std::none_of(members.begin(), members.end(), [&](size_t i) { return geometry_requested(placed[i].object->config()); }))
         return false;
@@ -363,75 +641,74 @@ bool apply_raft_geometry(Print&                          print,
         if (print.canceled())
             throw CanceledException();
     };
-    const PlacedRaft& reference = placed[members.front()];
-    const auto&       config    = reference.object->config();
+    const PlacedRaft&   reference = placed[members.front()];
+    RaftGeometryOptions options;
+    options.smoothing           = reference.object->config().raft_smoothing.value;
     const bool separate_support = std::any_of(members.begin(), members.end(), [&](size_t i) { return placed[i].object->has_support(); });
     if (print.extruders().size() != 1)
         return skip("incompatible tool plans");
     for (size_t member : members) {
         const auto& raft = placed[member];
-        if (!raft.parameters || !same_geometry_options(config, raft.object->config()) ||
+        if (!raft.parameters || !merge_geometry_options(options, raft.object->config()) ||
             raft.object->slicing_parameters().raft_layers() != reference.object->slicing_parameters().raft_layers())
             return skip("unsupported source or different geometry settings");
     }
-    // Rebuild the enhancement input from explicitly identified raft entities.
-    // Ordinary supports can have additional physical layers inside the raft Z
-    // range; those layers stay with their object and never become raft batches.
-    std::vector<MergedLayer> raft_batches;
-    if (separate_support) {
-        for (size_t i = 0; i < reference.object->slicing_parameters().raft_layers(); ++i) {
-            check_cancel();
-            raft_batches.emplace_back();
-            auto& batch = raft_batches.back();
-            for (size_t member : members) {
-                auto*        raft = &placed[member];
-                const double z    = raft->object->slicing_parameters().raft_layer_print_z(i);
-                const auto   it   = std::find_if(raft->layers.begin(), raft->layers.end(),
-                                                 [&](const SupportLayer* layer) { return same_value(layer->print_z, z); });
-                if (it == raft->layers.end() || !(*it)->has_raft_provenance() || (*it)->raft_geometry_outline.empty())
+    // The fallback merger partitions even a single physical layer by raw
+    // settings. Plan cuts from the original sources instead, without changing
+    // the fallback if any layer cannot safely participate.
+    const size_t             layer_count = reference.object->slicing_parameters().raft_layers();
+    const RaftUse            use         = options.segmented ? RaftUse::Segmented : RaftUse::Merge;
+    std::vector<MergedLayer> candidates(layer_count);
+    std::vector<ExPolygons>  outlines(layer_count);
+    std::vector<double>      phase_insets;
+    for (size_t i = 0; i < layer_count; ++i) {
+        check_cancel();
+        auto& batch            = candidates[i];
+        batch.preserve_support = separate_support;
+        for (size_t member : members) {
+            auto&  raft  = placed[member];
+            size_t index = i;
+            if (separate_support) {
+                // Ordinary support may insert additional layers between raft heights.
+                const double z  = raft.object->slicing_parameters().raft_layer_print_z(i);
+                const auto   it = std::find_if(raft.layers.begin(), raft.layers.end(),
+                                               [&](const SupportLayer* layer) { return same_value(layer->print_z, z); });
+                if (it == raft.layers.end() || !(*it)->has_raft_provenance() || (*it)->raft_geometry_outline.empty())
                     return skip("missing raft path provenance; regenerate support data");
-                const RaftSlice source{raft, size_t(it - raft->layers.begin()), i};
-                if (!can_regenerate(source, true) || (!batch.sources.empty() && !same_recipe(batch.sources.front(), source, true)))
-                    return skip("incompatible raft layer recipe");
-                batch.sources.push_back(source);
-                ExPolygons outline = source.layer().raft_geometry_outline;
-                translate(outline, raft->shift);
-                batch.areas.insert(batch.areas.end(), outline.begin(), outline.end());
-            }
-            batch.areas = intersection_ex(union_ex(batch.areas), bed);
-        }
-    }
-    const auto& input_batches = separate_support ? raft_batches : batches;
-    if (input_batches.size() != reference.object->slicing_parameters().raft_layers())
-        return skip("incompatible layer plans");
-    std::vector<ExPolygons> outlines;
-    std::vector<double>     phase_insets;
-    for (size_t i = 0; i < input_batches.size(); ++i) {
-        const auto& batch = input_batches[i];
-        if (batch.areas.empty() || batch.sources.size() != members.size())
-            return skip("incomplete raft layer");
-        ExPolygons outline;
-        for (const RaftSlice& source : batch.sources) {
-            if (source.plan_index() != i || !can_regenerate(source, separate_support) ||
-                !same_recipe(batch.sources.front(), source, separate_support))
-                return skip("mixed raft paths");
+                index = size_t(it - raft.layers.begin());
+            } else if (raft.layers.size() != layer_count)
+                return skip("incompatible layer plans");
+            const RaftSlice source{&raft, index, i};
+            if (!can_regenerate(source, separate_support) ||
+                (!batch.sources.empty() && !same_recipe_settings(batch.sources.front(), source, use)))
+                return skip("incompatible raft layer recipe");
+            batch.sources.push_back(source);
             ExPolygons local = separate_support ? source.layer().raft_geometry_outline : source.layer().raft_outline;
-            translate(local, source.raft->shift);
-            outline.insert(outline.end(), std::make_move_iterator(local.begin()), std::make_move_iterator(local.end()));
+            translate(local, raft.shift);
+            outlines[i].insert(outlines[i].end(), std::make_move_iterator(local.begin()), std::make_move_iterator(local.end()));
         }
-        outlines.push_back(intersection_ex(union_ex(outline), bed));
+        outlines[i] = intersection_ex(union_ex(outlines[i]), bed);
+        if (outlines[i].empty())
+            return skip("incomplete raft layer");
         const RaftPhase phase = batch.sources.front().phase();
         const double    width = reference.parameters->raft_flow(phase).width();
         phase_insets.push_back(phase == RaftPhase::Base ? 0. : 0.5 * width);
     }
-    const RaftGeometryOptions options{config.raft_segmented.value, config.raft_chunk_size.value, config.raft_chunk_gap.value,
-                                      config.raft_smoothing.value};
-    const double              cleanup_width = print.brim_flow().width();
+    const double cleanup_width = print.brim_flow().width();
     BOOST_LOG_TRIVIAL(info) << "[Raft][Geometry] options, objects=" << members.size() << ", segmented=" << options.segmented
                             << ", chunk_size=" << options.chunk_size << ", chunk_gap=" << options.chunk_gap
                             << ", smoothing=" << options.smoothing << ", support_provenance=" << separate_support;
-    RaftGeometryPlan          plan          = plan_raft_geometry(outlines, phase_insets, bed, options, cleanup_width, check_cancel);
-    if (!plan.changed || plan.uncut_layers.size() != input_batches.size())
+    // Keep the original footprints for the growth and obstacle checks below.
+    // The interface and surface inherit cuts but never expand into the gap.
+    ExPolygons original_base;
+    if (shared_base) {
+        original_base    = std::move(outlines.front());
+        outlines.front() = *shared_base;
+    }
+    RaftGeometryPlan plan = plan_raft_geometry(outlines, phase_insets, bed, options, cleanup_width, check_cancel);
+    if (shared_base)
+        outlines.front() = std::move(original_base);
+    if ((!plan.changed && !shared_base) || plan.uncut_layers.size() != layer_count)
         return skip("no geometry change");
     const double planning_ms = elapsed_ms();
     ExPolygons   support_demand;
@@ -446,7 +723,7 @@ bool apply_raft_geometry(Print&                          print,
         };
         std::vector<Occupancy> supports;
         size_t                 mixed_height_layers = 0;
-        const double           raft_top            = input_batches.back().sources.front().layer().print_z;
+        const double           raft_top            = candidates.back().sources.front().layer().print_z;
         for (size_t member : members) {
             const auto& raft = placed[member];
             for (const SupportLayer* layer : raft.object->support_layers()) {
@@ -507,9 +784,9 @@ bool apply_raft_geometry(Print&                          print,
                     return skip("ordinary supports from different objects overlap");
             }
         }
-        for (size_t i = 0; i < input_batches.size(); ++i) {
+        for (size_t i = 0; i < layer_count; ++i) {
             check_cancel();
-            const auto&  source = input_batches[i].sources.front();
+            const auto&  source = candidates[i].sources.front();
             const double top    = source.layer().print_z;
             const double bottom = top - reference.parameters->raft_flow(source.phase()).height();
             ExPolygons   occupied;
@@ -527,7 +804,7 @@ bool apply_raft_geometry(Print&                          print,
     }
     const double support_ms = elapsed_ms() - planning_ms;
     for (size_t i = 0; i < plan.layers.size(); ++i) {
-        const auto& source = input_batches[i].sources.front();
+        const auto& source = candidates[i].sources.front();
         const auto& params = *source.raft->parameters;
         const Flow& flow   = params.raft_flow(source.phase());
         BOOST_LOG_TRIVIAL(info) << "[Raft][Geometry] phase planning, layer=" << i << ", cuts=" << plan.layer_cuts[i]
@@ -538,13 +815,15 @@ bool apply_raft_geometry(Print&                          print,
     // Smoothing may add material. Do not grow into another object's model or
     // support footprint, including raft instances excluded from this merger.
     ExPolygons added;
-    for (size_t i = 0; i < input_batches.size(); ++i) {
-        ExPolygons growth = diff_ex(plan.layers[i], input_batches[i].areas);
+    for (size_t i = 0; i < layer_count; ++i) {
+        // A single original batch includes bead ends outside the nominal outline.
+        const auto& original = !separate_support && batches.size() == layer_count ? batches[i].areas : outlines[i];
+        ExPolygons  growth   = diff_ex(plan.layers[i], original);
         added.insert(added.end(), growth.begin(), growth.end());
     }
     if (!added.empty()) {
         added              = union_ex(added);
-        const double top_z = input_batches.back().sources.front().layer().print_z;
+        const double top_z = candidates.back().sources.front().layer().print_z;
         // Earlier groups may already have smoothing candidates. Checking only
         // their original live paths would miss two groups growing into the same gap.
         for (const MergedLayer& previous : pending) {
@@ -582,8 +861,7 @@ bool apply_raft_geometry(Print&                          print,
         }
     }
 
-    std::vector<MergedLayer> candidates;
-    std::vector<ExPolygons>  materials(input_batches.size());
+    std::vector<ExPolygons>  materials(layer_count);
     size_t                   omitted_fragments = 0;
     const auto               validate_candidate = [&](MergedLayer& candidate, ExPolygons& material) {
         ExtrusionPaths paths;
@@ -592,9 +870,10 @@ bool apply_raft_geometry(Print&                          print,
         // Geometry fragments without extrusion are not printable islands. Leave
         // them out of output metadata instead of undoing every valid cut in the
         // group. The generator, not an unrelated global size veto, decides this.
-        const size_t before = candidate.areas.size();
+        const size_t before          = candidate.areas.size();
+        const auto   material_bounds = get_extents_vector(material);
         candidate.areas.erase(std::remove_if(candidate.areas.begin(), candidate.areas.end(),
-                                             [&](const ExPolygon& island) { return intersection_ex(ExPolygons{island}, material).empty(); }),
+                                             [&](const ExPolygon& island) { return !touches_material(island, material, material_bounds); }),
                               candidate.areas.end());
         omitted_fragments += before - candidate.areas.size();
         // The helper clips by half the actual line width. Check the swept bead,
@@ -603,14 +882,10 @@ bool apply_raft_geometry(Print&                          print,
         // numerical allowance and the actual bed/gap boundaries unchanged.
         return !material.empty() && diff_ex(material, offset_ex(candidate.areas, scale_(0.002))).empty();
     };
-    candidates.reserve(input_batches.size());
-    for (size_t i = 0; i < input_batches.size(); ++i) {
+    for (size_t i = 0; i < layer_count; ++i) {
         check_cancel();
-        candidates.emplace_back();
-        auto& candidate   = candidates.back();
-        candidate.sources          = input_batches[i].sources;
-        candidate.preserve_support = separate_support;
-        candidate.areas   = std::move(plan.layers[i]);
+        auto& candidate = candidates[i];
+        candidate.areas = std::move(plan.layers[i]);
         generate_shared_paths(candidate, bounds, bed, &plan.uncut_layers[i]);
         if (candidate.paths.empty())
             return skip("no printable paths after geometry change");
@@ -656,6 +931,10 @@ bool apply_raft_geometry(Print&                          print,
             translate(model, raft.shift);
             append(demand, model);
         }
+        // A new chunk lying completely in a former gap is intentional base
+        // material. Removing it would undo this very merge after splitting.
+        if (shared_base)
+            append(demand, diff_ex(*shared_base, outlines.front()));
         const ExPolygons removed = find_unneeded_raft_base_regions(base, uncut_base, demand, check_cancel);
         omitted_base_regions     = removed.size();
         if (!removed.empty()) {
@@ -681,9 +960,77 @@ bool apply_raft_geometry(Print&                          print,
         }
     }
     check_cancel();
+    size_t detached_count = 0;
+    if (options.segmented && plan.layer_cuts.front() > 0) {
+        for (size_t i = 1; i < layer_count; ++i) {
+            check_cancel();
+            // A tangent between rounded line ends is not a reliable joint:
+            // G-code rounds XY to microns. Use inset beads only for finding
+            // components, then check their full widths against the layer below.
+            ExtrusionPaths paths;
+            getExtrusionPathsFromEntity(&candidates[i].paths, paths);
+            for (auto& path : paths)
+                path.width -= 0.004f;
+            const auto lower_bounds = get_extents_vector(materials[i - 1]);
+            ExPolygons detached;
+            const auto full_bounds = get_extents_vector(materials[i]);
+            for (const auto& island : raft_extrusion_coverage(paths, check_cancel)) {
+                check_cancel();
+                if (touches_material(island, materials[i - 1], lower_bounds))
+                    continue;
+                const auto full = offset_ex(island, scale_(0.002), jtRound, scale_(0.001));
+                if (!intersection_ex(full, materials[i - 1]).empty())
+                    continue;
+                // A marginal same-layer contact can split under the inset. Do
+                // not discard a bearing branch of an anchored full-width bead.
+                if ((i + 1 < layer_count && !intersection_ex(full, materials[i + 1]).empty()) ||
+                    !intersection_ex(full, support_demand).empty()) {
+                    const size_t parent = raft_island_at(island.contour.points.front(), materials[i], full_bounds);
+                    if (parent == materials[i].size() || !touches_material(materials[i][parent], materials[i - 1], lower_bounds))
+                        return skip("detached raft extrusion carries an upper layer");
+                    continue;
+                }
+                detached.push_back(island);
+            }
+            if (detached.empty())
+                continue;
+            if (i + 1 == layer_count) {
+                const auto footprint = offset_ex(detached, scale_(0.002), jtRound, scale_(0.001));
+                for (size_t member : members) {
+                    const auto& raft = placed[member];
+                    if (raft.object->layers().empty())
+                        return skip("missing model contact data");
+                    ExPolygons local = footprint;
+                    translate(local, -raft.shift);
+                    for (const LayerRegion* region : raft.object->layers().front()->regions())
+                        for (const auto* paths : {&region->perimeters, &region->fills})
+                            if (!intersection_ex(local, union_ex(paths->polygons_covered_by_width())).empty())
+                                return skip("detached raft extrusion carries the model");
+                }
+            }
+            auto& candidate = candidates[i];
+            remove_detached_paths(candidate.paths, detached, get_extents_vector(detached));
+            if (!validate_candidate(candidate, materials[i]) || !intersection_ex(detached, materials[i]).empty())
+                return skip("invalid paths after detached raft cleanup");
+            detached_count += detached.size();
+        }
+    }
+    // The first source emits the shared paths in its own coordinate system.
+    // Select it after geometry generation so motion cannot change the hatch.
+    if (options.segmented) {
+        for (auto& layer : candidates) {
+            auto&      sources = layer.sources;
+            const auto owner   = std::min_element(sources.begin(), sources.end(), [](const RaftSlice& a, const RaftSlice& b) {
+                return raft_layer_acceleration(a) < raft_layer_acceleration(b);
+            });
+            if (owner != sources.begin() && raft_layer_acceleration(*owner) > 0.)
+                std::iter_swap(sources.begin(), owner);
+        }
+    }
     batches = std::move(candidates);
     BOOST_LOG_TRIVIAL(info) << "[Raft][Geometry] status=applied, objects=" << members.size() << ", omitted_fragments=" << omitted_fragments
-                            << ", omitted_base_regions=" << omitted_base_regions << ", smoothing=" << options.smoothing
+                            << ", omitted_base_regions=" << omitted_base_regions << ", detached=" << detached_count
+                            << ", nearby=" << (shared_base != nullptr) << ", smoothing=" << options.smoothing
                             << ", preserved_support=" << separate_support << ", planning_ms=" << planning_ms
                             << ", support_mask_ms=" << support_ms << ", paths_validation_ms=" << elapsed_ms() - planning_ms - support_ms
                             << ", elapsed_ms=" << elapsed_ms();
@@ -754,7 +1101,7 @@ void Print::validate_raft_clearance() const
             // nominal outline: holes and gaps between sparse raft lines stay free.
             // This also covers ordinary supports sharing a physical raft layer.
             const auto bands = extrusion_clearance_bands(*this, layer->support_fills, layer->print_z, layer->height);
-            for (const PrintInstance& instance : object->instances()) {
+            for (const auto& instance : object->instances()) {
                 for (const ClearanceBand& band : bands) {
                     ClearanceBand placed = band;
                     translate(placed.areas, instance.shift);
@@ -847,7 +1194,7 @@ void restore_unmerged_rafts(Print& print)
 {
     for (size_t i = 0; i < print.objects().size(); ++i) {
         PrintObject* object = print.get_object(i);
-        for (SupportLayer* layer : object->support_layers())
+        for (SupportLayer* layer : object->support_layers()) {
             if (layer->raft_merge_backup) {
                 layer->support_fills.swap(layer->raft_merge_backup->fills);
                 layer->support_islands.swap(layer->raft_merge_backup->islands);
@@ -855,6 +1202,7 @@ void restore_unmerged_rafts(Print& print)
                 layer->raft_merge_backup.reset();
                 layer->raft_covered_by_shared_paths = false;
             }
+        }
     }
 }
 
@@ -867,8 +1215,7 @@ void merge_overlapping_rafts(Print& print)
     placed.reserve(print.objects().size());
     for (size_t i = 0; i < print.objects().size(); ++i) {
         PrintObject* object = print.get_object(i);
-        // Instance copies share one path collection; this pass targets independent
-        // OBJ objects. Do not make their per-copy data diverge behind that API.
+        // A single set of local paths is replayed for every copy. Do not merge copies into a plate-space path.
         if (!object->has_raft() || object->instances().size() != 1)
             continue;
         PlacedRaft item;
@@ -915,7 +1262,7 @@ void merge_overlapping_rafts(Print& print)
             if (overlaps(placed[i], placed[j]))
                 parent[root(j)] = root(i);
     }
-    std::map<size_t, std::vector<size_t>> groups;
+    RaftGroups groups;
     for (size_t i = 0; i < placed.size(); ++i)
         groups[root(i)].push_back(i);
     const Vec3d origin = print.get_plate_origin();
@@ -925,6 +1272,23 @@ void merge_overlapping_rafts(Print& print)
 
     std::vector<MergedLayer> pending;
     size_t                   group_count = 0;
+    // Stage nearby components first. On any incompatibility or obstruction
+    // the original overlap groups below still get their own segmentation.
+    if (requested) {
+        for (const auto& plan : nearby_bases(print, placed, groups, bed)) {
+            BoundingBox bounds;
+            for (size_t member : plan.members)
+                bounds.merge(placed[member].bounds);
+            std::vector<MergedLayer> batches;
+            if (!apply_raft_geometry(print, placed, plan.members, batches, pending, bounds, bed, &plan.base))
+                continue;
+            for (size_t member : plan.members)
+                groups.erase(root(member));
+            for (auto& batch : batches)
+                pending.push_back(std::move(batch));
+            ++group_count;
+        }
+    }
     for (const auto& [id, members] : groups) {
         if (members.size() < 2 && !geometry_requested(placed[members.front()].object->config()))
             continue;
@@ -973,12 +1337,23 @@ void merge_overlapping_rafts(Print& print)
                 translate_paths(batch.paths, source.raft->shift);
                 clip_raft_paths_to_area(batch.paths, allowed);
             }
+            // Different recipes at the same height keep separate paths.
+            // The generic footprint uses flat caps. Reserve round bead ends
+            // too, but only when another batch must avoid this one.
+            if (batch.sources.front().raft->parameters && std::any_of(batches.begin() + i + 1, batches.end(), [&](const MergedLayer& next) {
+                    return overlap_in_z(batch.sources.front().layer(), next.sources.front().layer());
+                })) {
+                ExtrusionPaths paths;
+                getExtrusionPathsFromEntity(&batch.paths, paths);
+                batch.areas = union_ex(batch.areas, raft_extrusion_coverage(paths));
+            }
         }
         const bool enhanced = apply_raft_geometry(print, placed, members, batches, pending, bounds, bed);
         if (members.size() == 1 && !enhanced)
             continue;
-        for (auto& batch : batches)
+        for (auto& batch : batches) {
             pending.push_back(std::move(batch));
+        }
         ++group_count;
     }
     if (pending.empty())
