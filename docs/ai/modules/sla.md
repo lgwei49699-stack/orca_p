@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:720fe670b5556a2e10c72861ba2c0b82a5cb0138ecc55e885bfa206c6313c885",
-  "reason": "2026-12-09 开关的桌面入口限 FFF，Cura V1 共享垫层候选沿用 FFF 技术检查。 2026-12-17 复核。PrintConfig 仅在 FFF 配置注册筏层轮廓类型，SLA 底座和支撑参数未改动，原正文适用。 2026-12-24 筏上首层墙开关仅注册于 FFF 参数并由 FFF 墙生成使用。 2026-12-25 轮廓和三阶段外扩说明调整，不改变本模块已有参数及适用范围。"
+  "source_fingerprint": "sha256:050f1e8a971cb52e2a75ce76bdc6d26fd61d8f9475bf58c36bb1a4f57de900c3",
+  "reason": "2026-12-09 开关的桌面入口限 FFF，Cura V1 共享垫层候选沿用 FFF 技术检查。 2026-12-17 复核。PrintConfig 仅在 FFF 配置注册筏层轮廓类型，SLA 底座和支撑参数未改动，原正文适用。 2026-12-24 筏上首层墙开关仅注册于 FFF 参数并由 FFF 墙生成使用。 2026-12-24 本次 PrintConfig 提示属于 FFF 筏层，SLA 支撑和底座处理不变，原正文适用。 共享垫层复核。变更限于 FFF 逐层摆放及筏层提示，不改变 SLA 排布或底座。 2026-12-25 分块变化限于 FFF 的 Cura 风格筏层，SLA 路径和参数不变。 2026-12-25 变动位于 FFF 分块参数提示与 FFF 筏层处理，SLA 入口和预设不变。"
 }
 -->
 

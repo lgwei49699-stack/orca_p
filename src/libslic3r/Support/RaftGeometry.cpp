@@ -207,6 +207,8 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
         std::any_of(phase_insets.begin(), phase_insets.end(), [](double v) { return !std::isfinite(v) || v < 0.; }))
         return result;
 
+    ExPolygons base_gaps;
+    result.uncut_layers.reserve(layers.size());
     for (size_t i = 0; i < layers.size(); ++i) {
         if (cancel)
             cancel();
@@ -219,20 +221,31 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
         outline = opening_ex(outline, scale_(cleanup_width), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
         if (phase_insets[i] > 0.)
             outline = offset_ex(outline, -scale_(phase_insets[i]));
+        // Smoothing must never fill a printer exclusion, even if it fills a
+        // small raft hole. The downstream path clip also includes bead width.
         result.uncut_layers.push_back(intersection_ex(outline, bed));
-        ExPolygons sections;
-        if (options.segmented) {
+        const ExPolygons& uncut = result.uncut_layers.back();
+        if (options.segmented && i == 0) {
+            ExPolygons sections;
             for (const ExPolygon& island : outline) {
                 if (cancel)
                     cancel();
                 ExPolygons part = chunk_island(island, options, result.layer_cuts[i], cancel);
                 sections.insert(sections.end(), std::make_move_iterator(part.begin()), std::make_move_iterator(part.end()));
             }
-        } else
-            sections = std::move(outline);
-        // Smoothing must never fill a printer exclusion, even if it fills a
-        // small raft hole. The downstream path clip also includes bead width.
-        result.layers[i] = intersection_ex(sections, bed);
+            result.layers[i] = intersection_ex(sections, bed);
+            // Only project material actually removed from this base. Extending
+            // a bounding-box cut could slice an unrelated island inside a hole.
+            if (layers.size() > 1 && result.layer_cuts[i] > 0)
+                base_gaps = diff_ex(uncut, result.layers[i]);
+        } else if (!base_gaps.empty() && !intersection_ex(uncut, base_gaps).empty()) {
+            // Upper outlines can shrink below the threshold or split into
+            // smaller islands. Keep the base cut positions in both cases.
+            result.layers[i]     = diff_ex(uncut, base_gaps);
+            result.layer_cuts[i] = result.layer_cuts.front();
+        } else {
+            result.layers[i] = uncut;
+        }
         result.changed |= different(layers[i], result.layers[i]);
     }
     return result;

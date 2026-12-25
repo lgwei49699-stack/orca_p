@@ -29,6 +29,7 @@ struct RaftGeometryOptions
 struct RaftGeometryPlan
 {
     std::vector<ExPolygons> layers;
+    // Number of cuts in the shared plan, zero for layers untouched by it.
     std::vector<size_t>     layer_cuts;
     bool                    changed = false;
     // Same phase preparation, before cuts, restricted to the printable bed.
@@ -43,11 +44,12 @@ struct RaftPathRegions
     size_t     omitted_regions = 0;
 };
 
-// Process each physical layer independently: union, round closing/opening,
-// phase inset, connected-island segmentation, printable-area intersection.
+// Prepare each layer with its own outline, smoothing, inset and printable area.
+// Only the first physical layer classifies connected islands for segmentation.
+// Later layers subtract the same gaps where they overlap their own outlines.
 // Inputs are nominal solid outlines, not extrusion coverage. Lengths are in mm.
 // cleanup_width corresponds to X-PRINT's skirt/brim width. Phase insets are
-// supplied by the caller; they are applied once before size classification.
+// supplied by the caller and applied once before cutting.
 // Off (no segmentation and zero smoothing) preserves input exactly.
 RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
                                     const std::vector<double>&     phase_insets,

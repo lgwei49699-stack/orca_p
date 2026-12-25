@@ -13706,8 +13706,8 @@ msgstr ""
 msgid "Segment raft"
 msgstr "筏层分块"
 
-msgid "Split large Cura-style rafts into sections before generating walls and infill. Each raft phase is processed independently. Cuts may cross model contact areas and leave marks on the model bottom. Applies to compatible single-instance objects, one active filament and by-layer printing. Ordinary support paths are preserved."
-msgstr "在生成墙线和填充前将较大的 Cura 风格筏层分块，各筏层阶段独立处理。切缝可能穿过模型接触区域，并在模型底面留下痕迹。适用于逐层打印、单耗材且工艺兼容的单实例对象。普通支撑路径保持不变。"
+msgid "Split large Cura-style rafts into sections before generating walls and infill. The first raft layer sets the cut positions. Higher raft layers follow the same cuts within their own outlines. A shared raft uses segmentation if any of its models enables it. Merge nearby segmented bases across clear gaps up to 30 mm before splitting. Cuts may cross model contact areas and leave marks on the model bottom. Requires compatible rafts, one active filament and by-layer printing. Ordinary support paths are preserved."
+msgstr "在生成墙线和填充前将较大的 Cura 风格筏层分块。首层确定切缝位置，上方各筏层在自身轮廓内沿用这些切缝。多个模型共享一块筏层时，任一模型开启分块，整组即开启。开启分块的相邻基底间距不超过 30 mm 且中间无遮挡时，先合并基底轮廓，再统一分块，模型位置不变。切缝可能穿过模型接触区域，并在模型底面留下痕迹。需逐层打印、单耗材且筏层工艺兼容。普通支撑路径保持不变。"
 
 msgid "Raft segment reference size"
 msgstr "筏层分块参考尺寸"
