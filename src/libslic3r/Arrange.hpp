@@ -80,6 +80,8 @@ struct ArrangePolygon {
     double    height{ 0 };         // item height
     double    brim_width{ 0 };     // brim width
     double    minimum_inflation{ 0 }; // non-overridable physical footprint margin in mm
+    // Automatic spacing between compatible neighbours excludes raft expansion.
+    double model_support_margin{1.};
     // Positive only after all participating models pass the compact Cura raft
     // eligibility check. Keep this full obstacle margin separate from pair spacing.
     double compact_raft_obstacle_margin{0};

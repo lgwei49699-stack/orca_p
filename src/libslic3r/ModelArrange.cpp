@@ -12,6 +12,7 @@
 #include <boost/log/trivial.hpp>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <set>
 
 namespace Slic3r {
@@ -101,65 +102,6 @@ bool has_arrange_overhang(const ModelInstance &instance, const DynamicPrintConfi
     return false;
 }
 
-// A closed vertical prism with a filled convex base has the same supported
-// cross-section at every height. Bound the work and inspect every triangle;
-// the sampled overhang estimate used for ordinary spacing is not a proof.
-bool is_supported_vertical_prism(const ArrangePolygon& item)
-{
-    const ModelInstance& instance = *item.model_instance;
-    const ModelObject&   object   = *instance.get_object();
-    if (object.volumes.size() != 1)
-        return false;
-    const ModelVolume&  volume    = *object.volumes.front();
-    const TriangleMesh& mesh      = volume.mesh();
-    constexpr size_t    max_faces = 512;
-    if (!mesh.stats().manifold() || mesh.stats().number_of_parts != 1 || mesh.empty() || mesh.facets_count() > max_faces)
-        return false;
-
-    const double hull_area = std::abs(item.poly.area()) * SCALING_FACTOR * SCALING_FACTOR;
-    // Area / diagonal is a lower bound for the width in *any* XY rotation.
-    // Keep narrow first-layer islands on the sharp-tail support path (6 mm).
-    const double diagonal = get_extents(item.poly).size().cast<double>().norm() * SCALING_FACTOR;
-    if (!(hull_area > (6. + EPSILON) * diagonal))
-        return false;
-
-    const Transform3d  transform = instance.get_matrix() * volume.get_matrix();
-    const double       sign      = transform.linear().determinant() < 0. ? -1. : 1.;
-    std::vector<Vec3d> vertices;
-    vertices.reserve(mesh.its.vertices.size());
-    BoundingBoxf3 bounds;
-    for (const auto& vertex : mesh.its.vertices) {
-        vertices.emplace_back(transform * vertex.cast<double>());
-        if (!vertices.back().allFinite())
-            return false;
-        bounds.merge(vertices.back());
-    }
-    const double height = bounds.size().z();
-    if (std::abs(bounds.min.z()) > EPSILON || height <= 2. * EPSILON)
-        return false;
-
-    double base_area = 0., top_area = 0.;
-    for (const auto& face : mesh.its.indices) {
-        const Vec3d& a      = vertices[face[0]];
-        const Vec3d& b      = vertices[face[1]];
-        const Vec3d& c      = vertices[face[2]];
-        const Vec3d  normal = sign * (b - a).cross(c - a);
-        const double low = std::min({a.z(), b.z(), c.z()}), high = std::max({a.z(), b.z(), c.z()});
-        if (high <= bounds.min.z() + EPSILON && normal.z() < 0.)
-            base_area -= 0.5 * normal.z();
-        else if (low >= bounds.max.z() - EPSILON && normal.z() > 0.)
-            top_area += 0.5 * normal.z();
-        // Bound the horizontal drift of the face plane over the entire object height (mm).
-        // A saved quarter turn may contain roundoff; leave the instance transform untouched.
-        else if (normal.squaredNorm() == 0. || std::abs(normal.z()) * height > EPSILON * normal.head<2>().norm())
-            return false;
-    }
-    // Both caps must fill the convex footprint. A ring or a concave base can
-    // contain thin, poorly supported islands even when its bounding box is wide.
-    const double area_tolerance = item.poly.contour.length() * SCALING_FACTOR * (EPSILON + 2. * SCALING_FACTOR);
-    return std::abs(base_area - hull_area) <= area_tolerance && std::abs(top_area - hull_area) <= area_tolerance;
-}
-
 double support_margin(SupportType support_type)
 {
     return is_tree(support_type) ? TREE_SUPPORT_MARGIN_MM : NORMAL_SUPPORT_MARGIN_MM;
@@ -231,34 +173,35 @@ bool uses_offset_tree_raft(SupportType support_type, SupportMaterialStyle suppor
     return support_style == smsTreeSlim || support_style == smsTreeStrong || support_style == smsTreeHybrid;
 }
 
+struct ArrangeMargins
+{
+    double model;       // Model plus any estimated support, without raft expansion.
+    double independent; // Full reservation against obstacles and non-sharing objects.
+};
+
+ArrangeMargins estimate_arrange_margins(const ModelInstance& instance, const DynamicPrintConfig& config)
+{
+    ModelObject*            object    = instance.get_object();
+    const auto*             enabled   = object->get_config_value<ConfigOptionBool>(config, "enable_support");
+    const auto*             type      = object->get_config_value<ConfigOptionEnum<SupportType>>(config, "support_type");
+    const bool              supported = enabled && enabled->value && type && has_arrange_overhang(instance, config);
+    const double            model     = supported ? support_margin(type->value) : DEFAULT_ARRANGE_MARGIN_MM;
+    const CuraV1RaftMargins raft      = cura_v1_raft_margins(*object, config);
+    if (!raft.enabled)
+        return {model, model};
+
+    const auto* style       = object->get_config_value<ConfigOptionEnum<SupportMaterialStyle>>(config, "support_style");
+    const bool  offset_tree = type && style && uses_offset_tree_raft(type->value, style->value);
+    if (!supported)
+        return {model, std::max(model, offset_tree ? raft.widest() : raft.common_absolute())};
+    return {model, offset_tree ? model + raft.widest() : std::max(raft.common_absolute(), model + raft.common_support_expansion())};
+}
+
 } // namespace
 
-double estimate_arrange_support_margin(const ModelInstance &instance, const DynamicPrintConfig &config)
+double estimate_arrange_support_margin(const ModelInstance& instance, const DynamicPrintConfig& config)
 {
-    ModelObject *object = instance.get_object();
-    const CuraV1RaftMargins raft_margins = cura_v1_raft_margins(*object, config);
-    double margin = DEFAULT_ARRANGE_MARGIN_MM;
-    const auto *support_type = object->get_config_value<ConfigOptionEnum<SupportType>>(config, "support_type");
-    const auto *support_style = object->get_config_value<ConfigOptionEnum<SupportMaterialStyle>>(config, "support_style");
-    const bool offset_tree_raft = raft_margins.enabled && support_type != nullptr && support_style != nullptr &&
-                                  uses_offset_tree_raft(support_type->value, support_style->value);
-    const double raft_footprint = !raft_margins.enabled ? 0.0 :
-                                  offset_tree_raft ? raft_margins.widest() : raft_margins.common_absolute();
-    const auto *support_enabled = object->get_config_value<ConfigOptionBool>(config, "enable_support");
-    if (support_enabled == nullptr || !support_enabled->value || !has_arrange_overhang(instance, config))
-        return std::max(margin, raft_footprint);
-
-    if (support_type == nullptr)
-        return std::max(margin, raft_footprint);
-
-    margin = support_margin(support_type->value);
-    if (!raft_margins.enabled)
-        return margin;
-
-    if (offset_tree_raft)
-        return margin + raft_margins.widest();
-
-    return std::max(raft_margins.common_absolute(), margin + raft_margins.common_support_expansion());
+    return estimate_arrange_margins(instance, config).independent;
 }
 
 bool prepare_mixed_raft_clearance(ArrangePolygons&          selected,
@@ -426,7 +369,12 @@ bool prepare_compact_raft_arrangement(ArrangePolygons&          selected,
     defaults.apply(config, true);
     // Compact one compatible cohort per preparation. Other recipes keep their
     // ordinary reservations, even if they precede the matching objects.
-    std::map<PrintObjectConfig, std::vector<ArrangePolygon*>> cohorts;
+    struct Cohort
+    {
+        std::vector<ArrangePolygon*>             items;
+        std::optional<std::pair<double, double>> cuts;
+    };
+    std::map<PrintObjectConfig, Cohort>                       cohorts;
     int                                                       common_tool = -1;
     auto                                                      largest     = cohorts.end();
     std::set<const ModelObject*>                              objects;
@@ -473,28 +421,39 @@ bool prepare_compact_raft_arrangement(ArrangePolygons&          selected,
                 const auto* fuzzy = object->get_config_value<ConfigOptionEnum<FuzzySkinType>>(config, "fuzzy_skin");
                 if (!is_auto(cfg.support_type.value) || cfg.slicing_mode.value != SlicingMode::Regular ||
                     (fuzzy && fuzzy->value != FuzzySkinType::None) || cfg.xy_contour_compensation.value != 0. ||
-                    object->is_fuzzy_skin_painted() || !is_supported_vertical_prism(item))
+                    object->is_fuzzy_skin_painted())
                     continue;
-                // Compare the effective raft recipes after proving that the
-                // support switch adds no external support. cfg is a local copy.
+                // The switch affects each object's support margin, not the raft
+                // recipe. Only normalize this local key, never the slicing config.
                 cfg.enable_support.value = false;
             } else if (!item.allow_raft_bed_clipping)
                 return false;
             if (cfg.raft_base_layers.value <= 0 || cfg.raft_surface_layers.value <= 0 || cfg.raft_interface_layers.value < 0)
                 return false;
-            // An inactive overhang threshold cannot affect the raft recipe.
-            // Keep every other effective setting (including support style and tools).
+            // The slicer resolves segmentation on the shared outline. An
+            // individual switch or an inactive chunk size must not split it.
+            const bool segmented        = cfg.raft_segmented.value;
+            const auto cuts             = std::make_pair(cfg.raft_chunk_size.value, cfg.raft_chunk_gap.value);
             cfg.support_threshold_angle = defaults.support_threshold_angle;
+            cfg.raft_segmented          = defaults.raft_segmented;
+            cfg.raft_chunk_size         = defaults.raft_chunk_size;
+            cfg.raft_chunk_gap          = defaults.raft_chunk_gap;
             auto cohort                 = cohorts.try_emplace(std::move(cfg)).first;
-            cohort->second.push_back(&item);
-            if (largest == cohorts.end() || cohort->second.size() > largest->second.size())
+            // Different active cut plans cannot both be honoured on a single raft.
+            if (segmented) {
+                if (cohort->second.cuts && *cohort->second.cuts != cuts)
+                    continue;
+                cohort->second.cuts = cuts;
+            }
+            cohort->second.items.push_back(&item);
+            if (largest == cohorts.end() || cohort->second.items.size() > largest->second.items.size())
                 largest = cohort;
         }
     }
-    if (largest == cohorts.end() || largest->second.size() < 2)
+    if (largest == cohorts.end() || largest->second.items.size() < 2)
         return false;
 
-    const auto&          participants = largest->second;
+    const auto&          participants = largest->second.items;
     const auto&          cfg          = largest->first;
     const double         nozzle       = print_config.nozzle_diameter.get_at(common_tool - 1);
     const RaftPlanConfig plan   = resolve_cura_raft_plan_config(print_config, cfg, nozzle, nozzle);
@@ -830,7 +789,9 @@ ArrangePolygon get_instance_arrange_poly(ModelInstance* instance, const Slic3r::
     auto obj = instance->get_object();
 
     ap.arrange_group = obj->arrange_group;
-    ap.brim_width = estimate_arrange_support_margin(*instance, config);
+    const auto margins              = estimate_arrange_margins(*instance, config);
+    ap.brim_width                   = margins.independent;
+    ap.model_support_margin         = margins.model;
     const auto* support             = obj->get_config_value<ConfigOptionBool>(config, "enable_support");
     const auto* enforce             = obj->get_config_value<ConfigOptionInt>(config, "enforce_support_layers");
     const auto* skirts              = obj->get_config_value<ConfigOptionInt>(config, "skirt_loops");
