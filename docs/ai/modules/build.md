@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "build",
-  "source_fingerprint": "sha256:c24869d9d4c4909e5f13cb4b99c8cba1d26a155efbeaf026c2cdb917af0db955",
-  "reason": "核对 MeshRepair.cpp 与其他 CGAL 使用者的模板编译配置，移除单文件 TBB 宏并补充 Linux 与 Mac 回归记录。"
+  "source_fingerprint": "sha256:107a9e0e07f4f0c8e5fd12c484dd9565c0230738d7e5cf2447f4068d278898d3",
+  "reason": "2026-12-26 核对 Windows OpenSSL 3 动态库的查找、复制和安装清单。检查两个目标的 CGAL 版本与包含顺序，避免旧依赖前缀覆盖 6.2.1。"
 }
 -->
 
@@ -108,6 +108,10 @@ Apple ld 的重复库告警通过链接器探测后才关闭，不重排或删�
 Windows GFD 设备选择的循环辅助实现注册在 `src/slic3r/CMakeLists.txt`，仍编入现有 GUI 库。`SLIC3R_GUI_TESTS=ON` 额外注册独立 `gfd_modal_dialog_tests`，仅编译辅助实现并链接 wx core/base；不为测试链接整套切片／云端业务。该开关默认关闭，运行需交互桌面。`.gitattributes` 仅为本次两个 Windows 诊断 CMD 固定 `eol=crlf`，保证同步代码后的启动器换行格式，不改变其他文件的检出规则。
 
 当前发布分支使用 CGAL 6.2.1。`MeshRepair.cpp` 与其余源码继承相同的 CGAL 编译配置，避免 `Kd_tree` 等共享模板在同一程序内采用不同的内存布局。高级修复自身的部件并行仍使用 `TBB::tbb`。 [高级修复崩溃与平台回归](../validation/2026-11-07-cgal-repair-build.md)
+
+Windows 的 `orcaslicer_copy_dlls` 从 OpenSSL 安装前缀的 `bin` 目录查找 OpenSSL 3 的 libcrypto 与 libssl。x64 使用 `-x64` 后缀，x86 不加后缀。找不到对应 DLL 时配置失败。两个文件均复制到运行目录并进入安装清单。升级 OpenSSL 或切换依赖目录时应复核 CMake 缓存里的两个 DLL 路径。
+
+Windows `master` 的本地旧依赖前缀仍含 CGAL 5.4，独立的 6.2.1 release 包用于本次重建。`libslic3r` 中的 `TextureToColor/ColorUtils.cpp` 也使用 CGAL，因此该目标直接接入同一 CGAL CMake 目标，并让 6.2.1 头文件路径先于旧前缀，避免混用版本。本次配置、编译和启动身份见 [Windows 重建记录](../validation/2026-12-11-windows-rebuild-launch.md)。
 
 ## 修改与验证
 

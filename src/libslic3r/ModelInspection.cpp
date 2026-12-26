@@ -40,6 +40,7 @@ using Face                             = std::array<std::size_t, 3>;
 using Edge                             = std::array<std::size_t, 2>;
 using FacePair                         = std::array<std::size_t, 2>;
 using XYZ                              = std::array<double, 3>;
+using IntersectionPairs                = std::vector<std::pair<std::size_t, std::size_t>>;
 constexpr double SMALL_COMPONENT_RATIO = 0.01;
 
 // Ported from the local mesh-inspector demo, without its parser/server/renderer.
@@ -211,12 +212,139 @@ struct IntersectionGeometry
     std::vector<XYZ> points;
 };
 
+Kernel::Triangle_3 exact_triangle(const Mesh& mesh, const Face& face)
+{
+    return {mesh.points[face[0]], mesh.points[face[1]], mesh.points[face[2]]};
+}
+
+std::vector<std::size_t> shared_vertices(const Face& first, const Face& second)
+{
+    std::vector<std::size_t> vertices;
+    vertices.reserve(3);
+    for (std::size_t lhs : first)
+        for (std::size_t rhs : second)
+            if (lhs == rhs) {
+                vertices.push_back(lhs);
+                break;
+            }
+    return vertices;
+}
+
+bool is_shared_vertex_point(const Mesh& mesh, const std::vector<std::size_t>& shared, const ExactPoint& point)
+{
+    return std::any_of(shared.begin(), shared.end(), [&mesh, &point](std::size_t vertex) { return mesh.points[vertex] == point; });
+}
+
+bool has_strict_triangle_intersection(const Mesh& mesh, const Face& first, const Face& second)
+{
+    const auto shared = shared_vertices(first, second);
+    const auto result = CGAL::intersection(exact_triangle(mesh, first), exact_triangle(mesh, second));
+    if (!result)
+        return false;
+    if (shared.empty())
+        return true;
+    if (shared.size() == 3)
+        return false; // Exact duplicate/opposite faces are reported by the duplicate check.
+    if (const auto* point = std::get_if<ExactPoint>(&*result))
+        return !is_shared_vertex_point(mesh, shared, *point);
+    if (const auto* segment = std::get_if<Kernel::Segment_3>(&*result))
+        return !is_shared_vertex_point(mesh, shared, segment->source()) || !is_shared_vertex_point(mesh, shared, segment->target());
+    return true;
+}
+
+struct TriangleBounds
+{
+    std::size_t face;
+    XYZ         min;
+    XYZ         max;
+};
+
+bool bounds_overlap(const TriangleBounds& first, const TriangleBounds& second)
+{
+    for (std::size_t axis = 0; axis < 3; ++axis)
+        if (first.max[axis] < second.min[axis] || second.max[axis] < first.min[axis])
+            return false;
+    return true;
+}
+
+bool collect_surface_mesh_self_intersections(const Mesh&              mesh,
+                                             const std::vector<Face>& faces,
+                                             std::size_t              limit,
+                                             IntersectionPairs&       intersections)
+{
+    using Surface = CGAL::Surface_mesh<ExactPoint>;
+    Surface                            surface;
+    std::vector<Surface::Vertex_index> vertices;
+    vertices.reserve(mesh.points.size());
+    for (const ExactPoint& point : mesh.points)
+        vertices.push_back(surface.add_vertex(point));
+
+    auto face_ids = surface.add_property_map<Surface::Face_index, std::size_t>("f:source_id", 0).first;
+    for (std::size_t face_id = 0; face_id < faces.size(); ++face_id) {
+        const Face& face  = faces[face_id];
+        const auto  added = surface.add_face(vertices[face[0]], vertices[face[1]], vertices[face[2]]);
+        if (added == Surface::null_face()) {
+            intersections.clear();
+            return false;
+        }
+        face_ids[added] = face_id;
+    }
+
+    std::vector<std::pair<Surface::Face_index, Surface::Face_index>> surface_intersections;
+    CGAL::Polygon_mesh_processing::self_intersections<CGAL::Sequential_tag>(surface, std::back_inserter(surface_intersections),
+                                                                            CGAL::parameters::maximum_number(limit));
+    intersections.reserve(surface_intersections.size());
+    for (const auto& pair : surface_intersections)
+        intersections.push_back({face_ids[pair.first], face_ids[pair.second]});
+    return true;
+}
+
+IntersectionPairs collect_triangle_soup_self_intersections(const Mesh& mesh, const std::vector<Face>& faces, std::size_t limit)
+{
+    IntersectionPairs intersections;
+    if (faces.empty() || limit == 0)
+        return intersections;
+    if (collect_surface_mesh_self_intersections(mesh, faces, limit, intersections))
+        return intersections;
+
+    std::vector<TriangleBounds> bounds;
+    bounds.reserve(faces.size());
+    for (std::size_t face_id = 0; face_id < faces.size(); ++face_id) {
+        const Face&    face = faces[face_id];
+        TriangleBounds box{face_id, mesh.coordinates[face[0]], mesh.coordinates[face[0]]};
+        for (std::size_t corner = 1; corner < 3; ++corner) {
+            const XYZ& point = mesh.coordinates[face[corner]];
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                box.min[axis] = std::min(box.min[axis], point[axis]);
+                box.max[axis] = std::max(box.max[axis], point[axis]);
+            }
+        }
+        bounds.push_back(box);
+    }
+    std::sort(bounds.begin(), bounds.end(), [](const TriangleBounds& first, const TriangleBounds& second) {
+        return first.min[0] < second.min[0] || (first.min[0] == second.min[0] && first.face < second.face);
+    });
+
+    for (std::size_t i = 0; i < bounds.size(); ++i) {
+        for (std::size_t j = i + 1; j < bounds.size(); ++j) {
+            if (bounds[j].min[0] > bounds[i].max[0])
+                break;
+            if (!bounds_overlap(bounds[i], bounds[j]))
+                continue;
+            const auto first = bounds[i].face, second = bounds[j].face;
+            if (!has_strict_triangle_intersection(mesh, faces[first], faces[second]))
+                continue;
+            intersections.push_back({first, second});
+            if (intersections.size() >= limit)
+                return intersections;
+        }
+    }
+    return intersections;
+}
+
 IntersectionGeometry intersection_geometry(const Mesh& mesh, const FacePair& pair)
 {
-    const auto triangle = [&mesh](std::size_t id) {
-        const Face& face = mesh.faces.at(id);
-        return Kernel::Triangle_3(mesh.points[face[0]], mesh.points[face[1]], mesh.points[face[2]]);
-    };
+    const auto triangle = [&mesh](std::size_t id) { return exact_triangle(mesh, mesh.faces.at(id)); };
     // Construct only the already detected pairs, not another all-pairs search.
     // Keep exact constructions until conversion to display-only coordinates.
     const auto result = CGAL::intersection(triangle(pair[0]), triangle(pair[1]));
@@ -585,14 +713,10 @@ std::vector<Issue> inspect(const Mesh& mesh)
     std::vector<std::vector<std::size_t>>().swap(incident);
 
     // EPECK uses exact predicates/constructions on the decoded input doubles.
-    // No Surface_mesh conversion, orientation, hole filling or repair occurs.
+    // Surface_mesh is only used when it can keep every face; otherwise the
+    // soup fallback still avoids orientation, hole filling and repair.
 
-    std::vector<std::pair<std::size_t, std::size_t>> intersections;
-    if (!valid_faces.empty())
-        CGAL::Polygon_mesh_processing::triangle_soup_self_intersections<CGAL::Sequential_tag>(mesh.points, valid_faces,
-                                                                                              std::back_inserter(intersections),
-                                                                                              CGAL::parameters::maximum_number(
-                                                                                                  mesh.options.max_intersections + 1));
+    auto intersections = collect_triangle_soup_self_intersections(mesh, valid_faces, std::size_t(mesh.options.max_intersections) + 1);
     issues[3].complete = intersections.size() <= mesh.options.max_intersections;
     if (intersections.size() > mesh.options.max_intersections)
         intersections.resize(mesh.options.max_intersections);

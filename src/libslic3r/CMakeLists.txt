@@ -551,6 +551,9 @@ endif()
 # CGAL_LINKED_WITH_TBB changes the layout of shared CGAL templates, including Kd_tree.
 # Mesh repair must inherit the same CGAL configuration as the other translation units.
 target_link_libraries(libslic3r_cgal PRIVATE ${_cgal_tgt} eigen admesh libigl mcut boost_libs TBB::tbb)
+target_link_libraries(libslic3r PRIVATE ${_cgal_tgt})
+get_target_property(_cgal_includes ${_cgal_tgt} INTERFACE_INCLUDE_DIRECTORIES)
+target_include_directories(libslic3r BEFORE PRIVATE ${_cgal_includes})
 
 if (MSVC AND "${CMAKE_SIZEOF_VOID_P}" STREQUAL "4") # 32 bit MSVC workaround
     target_compile_definitions(libslic3r_cgal PRIVATE CGAL_DO_NOT_USE_MPZF)
