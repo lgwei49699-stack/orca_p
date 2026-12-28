@@ -493,6 +493,10 @@ private:
     // Z heights of the raft layers (additional layers below the object, last raft layer aligned with the bottom of the first object layer).
     std::vector<double>         m_raft_layers;
 
+    // The first model layer stays at its original Z. Later Cura V1 surfaces
+    // may clear the bottom gap one support layer earlier.
+    bool m_advance_cura_landing = false;
+
     /*!
      * \brief Caches for the collision, avoidance and areas on the model where support can be placed safely
      * at given radius and layer indices.

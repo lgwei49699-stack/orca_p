@@ -3,10 +3,12 @@
 <!-- module-review
 {
   "id": "build",
-  "source_fingerprint": "sha256:107a9e0e07f4f0c8e5fd12c484dd9565c0230738d7e5cf2447f4068d278898d3",
-  "reason": "2026-12-26 核对 Windows OpenSSL 3 动态库的查找、复制和安装清单。检查两个目标的 CGAL 版本与包含顺序，避免旧依赖前缀覆盖 6.2.1。"
+  "source_fingerprint": "sha256:1b4f5afbebfc2c48c2053432dbdab79288b353ca95342fa998fb4d6ef428a1d2",
+  "reason": "2026-12-28 核对主线 CGAL 6.2.1 的包含顺序、Windows OpenSSL 3 动态库复制与安装。Linux 解包验证增加单件及多件 CLI 回归，打包配置保留。"
 }
 -->
+
+Linux AppImage 解包并移除构建 SDK 的访问后，运行 `scripts/test_cli_model_check.py`，覆盖单件和批量模型检查与修复。证据随现有 MeshLib 验证文件上传。见[合并验证](../validation/2026-12-17-multi-model-repair.md)。
 
 删除已退出产品的绕数分块测试目标与 Linux 对应 CI 步骤；打包冒烟继续验证原生重建及产物完整性。已验证 Mac 构建。 [本轮验证](../validation/2026-10-31-cgal-621-upgrade.md)
 
@@ -114,6 +116,8 @@ Windows 的 `orcaslicer_copy_dlls` 从 OpenSSL 安装前缀的 `bin` 目录查�
 Windows `master` 的本地旧依赖前缀仍含 CGAL 5.4，独立的 6.2.1 release 包用于本次重建。`libslic3r` 中的 `TextureToColor/ColorUtils.cpp` 也使用 CGAL，因此该目标直接接入同一 CGAL CMake 目标，并让 6.2.1 头文件路径先于旧前缀，避免混用版本。本次配置、编译和启动身份见 [Windows 重建记录](../validation/2026-12-11-windows-rebuild-launch.md)。
 
 ## 修改与验证
+
+见 [Linux 2.3.2 合入主线验证](../validation/2026-12-28-master-linux232.md)。
 
 当前独立升级分支固定 CGAL 6.2.1，应用和依赖工程均要求 CMake 3.22 或更新版本。主体仍使用 C++17，MeshLib 适配层仍私有 C++20；不顺带升级 Boost、Eigen、GMP、MPFR、TBB 或 MeshLib。实际编译命令使用独立 6.2.1 前缀及与旧版一致的 GMPXX 精确数值后端。下文保留的 5.6.3 说明属于之前移植阶段；当前构建及验证见[升级记录](../validation/2026-10-31-cgal-621-upgrade.md)。
 

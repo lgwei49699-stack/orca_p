@@ -3,10 +3,16 @@
 <!-- module-review
 {
   "id": "arrangement",
-  "source_fingerprint": "sha256:4c89863cb0dee904a3346a12a6e32ca503a3e86457d01fd2559b30ad05e26f04",
-  "reason": "2026-12-09 共享垫层开关默认开启。关闭时跳过共享试摆，沿用独立垫层占位和混排保护距离。 2026-12-17 复核。说明筏层外包轮廓与现有排盘估算的边界。 2026-12-24 共享工艺新增筏上首层墙布尔项，不改变排盘所用的模型或筏层边界。 2026-12-24 轮廓说明改为切片得到的支撑落脚区。分盘阶段仍使用原有占位估算，原正文适用。 共享垫层复核。按对象分开记录支撑预留和独立筏层占位，显式间距覆盖兼容组的模型间距。 2026-12-25 分块使用摆放后的筏层，分盘间距和占位计算不变。 2026-12-25 邻近判断位于切片阶段，采用实际基底轮廓，不调整排布位置及间距。"
+  "source_fingerprint": "sha256:728da06fac143635d3860ba266e0fb4ae252ec08abd7e3f9ea616b23f8788eff",
+  "reason": "2026-12-25 共享筏层组分开计算模型净距与独立占位。保留 2.3.2 按耗材和来源分组试摆及擦料塔避让。"
 }
 -->
+
+## 按擦料塔外框排布
+
+指定 `--wipe-tower-top-right X,Y` 时，单盘、指定盘和组装分盘读取选中模型的耗材集合，多盘、按色和按来源分盘沿用每轮试摆得到的实际用料集合。需要塔时在盘内向左、向前预留矩形，按原排布间距避让。模型在分盘后换耗材时，应按新的用料确认布局。仅有 STL 且未绑定耗材时，无法推断之后指定的颜色。
+
+预留调用 [WipeTower2::estimate_footprint](../../../src/libslic3r/GCode/WipeTower2.cpp)，按清理量、喷嘴、层高和耗材数估计整行数。Rib 与塔 Brim 按保守边距计入。针对 0°、关闭塔内冲刷和尖端成型的配置验证。真实换料体积与稀疏层需要切片才能确定。[实测](../validation/2026-12-20-ep7-wipe-tower.md)
 
 ## CLI 来源组顺序试摆
 
@@ -58,6 +64,8 @@ CLI `--export-model-transforms` 仅在多盘模式为越界或无归属实例各
 `PartPlate::duplicate_all_instance` 返回原对象/新对象的 ObjectID 对；CLI repetitions 用此映射继承全局变换及自动定向的JSON记录。复制本身的几何、数量、位置和打印开关不变；该函数当前只有CLI调用，不改变GUI ArrangeJob。组合复制/定向/缩放的实际3MF与JSON回归见[固定位置修复记录](../validation/2026-10-19-cli-fixed-position-slicing.md)。
 
 ## 修改与验证
+
+[Linux 2.3.2 合并与回归记录](../validation/2026-12-25-linux232-master.md)
 
 修改 Arrange、ModelArrange 时同时检查 GUI ArrangeJob；跑本分支 model_arrange 测试，并验证固定项、空盘、100／180 mm、显式与自动间距。盘名需保存重开及 headless 导出，不能调用要求 OpenGL 上下文的绘制。
 

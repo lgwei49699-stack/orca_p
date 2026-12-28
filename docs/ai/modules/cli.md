@@ -3,10 +3,16 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:399ca23739f4db0d8641ace017dd37f53f35b4db0c8238b8cefdffe7360ae76b",
-  "reason": "2026-12-09 注册分盘专用开关并核对单盘、多盘、来源组和颜色入口的选项传递。 2026-12-17 复核。实测筏层轮廓的 CLI 直接传参、工艺 JSON 和 3MF 覆盖，补充命令行示例。 2026-12-24 命令行加载工艺后沿用共享的筏上首层墙规则，无专用运行时分支。 2026-12-24 复核三个轮廓选项和等外扩参数，CLI 与 GUI 沿用相同的切片实现。 共享垫层复核。自动和显式间距、单盘与多盘共用同一准备流程，分块按最终位置出线。 2026-12-25 复核 CLI 传参。相同配置下两端均按筏层首层决定切缝，无新增参数。 2026-12-25 切片仍走 Print::process，使用现有 raft_segmented 和对象覆盖。无新增输入项。"
+  "source_fingerprint": "sha256:d642783b759b4f4a1cdc2fff524a03e11cc731099e9f672d1fcfc1383d4515df",
+  "reason": "2026-12-25 合入共享分盘与筏层选项，保留批量模型检查协议和擦料塔定位选项。GUI 与 CLI 共用切片核心。"
 }
 -->
+
+## 擦料塔外框右上角
+
+`--wipe-tower-top-right 178,178` 以每盘局部毫米指定塔脚最右、最后的两条边。塔 Brim、加强筋及料线半宽已包含在内。只支持旋转角 0°。该选项优先于工程和 CLI 的塔身 XY，不自动开启塔。`--ignore-wipe-tower` 优先。未传新选项时沿用原定位方式。自动摆盘和独立切片要使用相同的参数和耗材绑定。
+
+仅导出 3MF 时保存估算的塔身左前角，切片后保存实测反推的左前角。未把新参数写入预设或工程。塔脚越界或落入设备禁区报 `-2`，切片后的模型冲突沿用 `-101`。[用法与验证](../validation/2026-12-20-ep7-wipe-tower.md)
 
 ## 分盘时预留独立垫层空间
 
@@ -15,6 +21,22 @@
 共享时 `--arrange-spacing 0` 使用各件的支撑预留，正值指定模型净距。兼容件之间无需额外筏层间隔。分盘成功后还需检查切片结果中的实际支撑冲突。 [分盘验证](../validation/2026-12-24-raft-arrange-sharing.md)
 
 `--raft-segmented 1` 与 GUI 的「筏层分块」共用切片逻辑。相交的兼容组内有一件启用即可分块。两个独立组均启用分块、分块前基底外沿净距不超过 30 mm 时，切片尝试先合并基底再统一分块。各层工艺须兼容，合并区域须可打印。中间层与顶层仅在各自轮廓内沿用实际切缝。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
+
+## 多文件模型检查与修复
+
+`--check-model` 可以传多个 STL 或 OBJ，按位置参数顺序独立处理，不合并网格。保留普通单文件 v4 返回格式。以下命令用于与 PDS 相同的 basic 检查和按需高级修复。
+
+```sh
+orca-slicer --check-model --model-inspection-mode basic --repair-model cgal \
+  --outputdir out a.stl b.stl
+```
+
+- 不加 `--repair-model cgal` 时仅做检查。独立完整检查可用 `orca-slicer --check-model --outputdir out a.stl b.stl`。
+- 单文件与多文件共用 `result.json` 根字段 `return_code`、`error_string` 及 `model_checks`。按文件位置读取第 i 项，重复路径也各占一项。进程退出码 0 表示交付了报告。基础修复结合 `repair_status`、`repair_committed` 与 `output_file` 判断是否采用产物。
+- 多文件逐件写入同一个 `result.json.tmp-*`，完成后重命名为 `result.json`。服务端只在进程异常退出后才从本次新建目录的唯一临时文件提取完整条目。遇到不完整项就停止读取。
+- 批量模式拒绝切片变换、`--model-stage-report` 和 `--model-reference`。阶段报告仍要求单个输入。
+
+[本次验证](../validation/2026-12-17-multi-model-repair.md)
 
 ## 按来源组分盘
 
@@ -174,6 +196,8 @@ Alpha Wrap、预封口/粗化及专用 worker 已删除，基础/高级修复使
 
 ## 修改与验证
 
+[Linux 2.3.2 合并与回归记录](../validation/2026-12-25-linux232-master.md)
+
 见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 
 普通纯 OBJ 多文件批次在未使用 `--model-filaments`、未进入 CGAL 修复，且普通耗材列表非空、各项均为同一非空配置路径时，才累积统一自动颜色槽，保留默认槽 1，并同步重映射后续对象/体积挤出机与涂色面。沿用首文件的既有导入配色；该默认耗材兼容分支不再由后文件覆盖全局表。不同耗材路径、空列表或空槽保留旧编号及其配色流程，不能因 MTL 颜色不同改用另一份耗材；`--load-defaultfila` 也不授权重排。路径不同但文件内容相同仍保守不合并。包含默认槽最多 16 槽，超过时受控拒绝。单文件、显式材质绑定、混合格式与修复策略保持原流程；GUI 导入已有材质映射交互，不解析普通 CLI 耗材列表，也不进入该批处理分支。两端共用擦料塔矩阵校验，验证及 GUI 待验见[EP7 多 OBJ 修复记录](../validation/2026-11-02-ep7-multi-obj-wipe-tower-crash.md)。
@@ -192,7 +216,7 @@ Alpha Wrap、预封口/粗化及专用 worker 已删除，基础/高级修复使
 
 ## 分支现状
 
-master 包含独立 `--check-model` 工作流、受约束的高级修复与对象分盘接入；检测只允许单个未变换 STL/OBJ，不能与任意切片变换混用。
+本分支支持独立 `--check-model` 工作流、受约束的高级修复与对象分盘。可检测一个或多个未变换 STL/OBJ，禁止混入切片变换。
 
 ## 关联模块
 

@@ -7885,8 +7885,7 @@ CLIActionsConfigDef::CLIActionsConfigDef()
 
     def          = this->add("check_model", coBool);
     def->label   = L("Check model");
-    def->tooltip = L("Import one STL or OBJ using Orca's native import preparation, then inspect it without slicing. STL import includes "
-                     "automatic repair.");
+    def->tooltip = L("Inspect STL or OBJ files individually in input order without slicing. STL import includes automatic repair.");
     def->cli     = "check-model";
     def->set_default_value(new ConfigOptionBool(false));
 
@@ -8332,6 +8331,13 @@ CLITransformConfigDef::CLITransformConfigDef()
 CLIMiscConfigDef::CLIMiscConfigDef()
 {
     ConfigOptionDef* def;
+
+    def             = this->add("wipe_tower_top_right", coPoint);
+    def->label      = L("Wipe tower top-right corner");
+    def->tooltip    = L("Set the top-right corner of the wipe tower including ribs and brim on each plate (X,Y in mm, 0 degrees).");
+    def->cli        = "wipe-tower-top-right";
+    def->cli_params = "X,Y";
+    def->set_default_value(new ConfigOptionPoint());
 
     /*def = this->add("ignore_nonexistent_config", coBool);
     def->label = L("Ignore non-existent config files");

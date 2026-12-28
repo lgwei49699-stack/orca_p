@@ -3,10 +3,12 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:8c433cc7a55908efa90254fb43c1b012c48acfe37fdbda9e452bcce9fc8e176f",
-  "reason": "2026-12-09 新增键定义于 CLI 变换配置，桌面对应偏好存于 AppConfig。 2026-12-17 复核。补充云工艺按实际保存名称读取配置的规则，沿用现有差异判断和机型目录。 2026-12-24 注册默认开启的对象级筏上首层墙开关，加入工艺预设键列表。 2026-12-24 四条提示更新，工艺键名、枚举值、默认值与预设序列化不变，原正文适用。 共享垫层复核。复用现有分块和共享选项，未新增预设键或改变默认值。 2026-12-25 只更新分块提示，配置键、默认值及对象覆盖均不变。 2026-12-25 仅更改 raft_segmented 说明，类型和默认值不变。"
+  "source_fingerprint": "sha256:272e50199dd5233338602704e18e7e2ef5603b02758484cf81e67391826b4695",
+  "reason": "2026-12-25 核对筏层轮廓、首层墙开关与图形界面导入工艺的基准，保留打包分支的 CLI 配置。"
 }
 -->
+
+`--check-model` 按输入文件数量自动处理单件或多件，沿用已有检测模式和修复选项，不添加打印预设参数。
 
 2026-11-06：CLIMiscConfigDef 新增四项修复证据准入配置：reconstruction_voxel_mm=0.30、reconstruction_max_grid_cells=200000000、reconstruction_memory_mb=2048、reconstruction_timeout=60。memory_mb 是启动前内存估算门槛，不再用于运行中监测。这些参数不是打印预设，不进入 GUI 参数面板、机型/耗材/工艺覆盖或工程持久化；普通 FFF/SLA 参数和分盘配置不变。只有检查+高级修复+证据组合使用；独立重建保留原解析。见[准入交付](../validation/2026-11-06-reconstruction-admission-handoff.md)。
 

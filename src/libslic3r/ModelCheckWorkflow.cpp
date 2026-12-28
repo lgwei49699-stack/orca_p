@@ -228,34 +228,35 @@ void require_completed_evidence(ModelCheckWorkflowReport& report)
 
 } // namespace
 
+json model_check_summary(const json& check)
+{
+    const json  no_inspection = nullptr;
+    const json  no_repair     = json::object();
+    const auto& inspection    = check.contains("inspection") ? check.at("inspection") : no_inspection;
+    const auto& advanced      = check.contains("advanced_repair") ? check.at("advanced_repair") : no_repair;
+    json        summary       = {{"schema_version", 4},
+                                 {"mesh_status", check.value("mesh_status", "unknown")},
+                                 {"check_complete", check.value("check_complete", false)},
+                                 {"input_materials_ignored", check.value("input_materials_ignored", false)},
+                                 {"repair_status", advanced.value("status", "not_requested")},
+                                 {"issues", business_issue_counts(inspection)}};
+    if (check.value("repair_evidence_requested", false))
+        summary["boundary"] = check_boundary(check);
+    if (inspection.is_object() && inspection.value("inspection_scope", "full") == "basic")
+        summary["inspection_scope"] = "basic";
+    if (check.value("app_basic", false)) {
+        summary["next_action"]      = check.value("next_action", "retry_check");
+        summary["repair_committed"] = advanced.value("committed", false);
+        summary["output_file"]      = check.value("app_output_file", json(nullptr));
+    }
+    return summary;
+}
+
 json model_check_business_result(const json& checks, int return_code, const std::string& error)
 {
-    json       result        = {{"return_code", return_code}, {"error_string", error}, {"model_checks", json::array()}};
-    const json no_inspection = nullptr;
-    const json no_repair     = json::object();
-    for (const auto& check : checks) {
-        const auto& inspection = check.contains("inspection") ? check.at("inspection") : no_inspection;
-        const auto& advanced   = check.contains("advanced_repair") ? check.at("advanced_repair") : no_repair;
-        const auto  status     = advanced.value("status", "not_requested");
-        json        summary    = {{"schema_version", 4},
-                                  {"mesh_status", check.value("mesh_status", "unknown")},
-                                  {"check_complete", check.value("check_complete", false)},
-                                  {"input_materials_ignored", check.value("input_materials_ignored", false)},
-                                  {"repair_status", status},
-                                  {"issues", business_issue_counts(inspection)}};
-        if (check.value("repair_evidence_requested", false))
-            summary["boundary"] = check_boundary(check);
-        if (inspection.is_object() && inspection.value("inspection_scope", "full") == "basic")
-            summary["inspection_scope"] = "basic";
-        if (check.value("app_basic", false)) {
-            summary["next_action"]      = check.value("next_action", "retry_check");
-            summary["repair_committed"] = advanced.value("committed", false);
-            summary["output_file"]      = check.value("app_output_file", json(nullptr));
-        }
-        // The default contract still includes structural checks. Explicit basic
-        // calls declare their narrower scope; incomplete geometry never passes.
-        result["model_checks"].push_back(std::move(summary));
-    }
+    json result = {{"return_code", return_code}, {"error_string", error}, {"model_checks", json::array()}};
+    for (const auto& check : checks)
+        result["model_checks"].push_back(model_check_summary(check));
     return result;
 }
 

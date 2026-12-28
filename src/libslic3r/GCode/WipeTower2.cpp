@@ -2128,6 +2128,30 @@ static float get_wipe_depth(float volume, float layer_height, float perimeter_wi
 	return (int(length_to_extrude / width) + 1) * perimeter_width * extra_spacing;
 }
 
+BoundingBoxf WipeTower2::estimate_footprint(const DynamicPrintConfig& config, size_t extruders)
+{
+    const float width   = config.opt_float("prime_tower_width");
+    const float line    = config.opt_float("nozzle_diameter", 0) * Width_To_Nozzle_Ratio;
+    const float height  = std::min(config.opt_float("layer_height"), config.opt_float("initial_layer_print_height"));
+    const float flow    = config.opt_float("wipe_tower_extra_flow") / 100.;
+    const float spacing = config.opt_float("wipe_tower_extra_spacing") / 100. * flow;
+    const float run     = width - 3 * line;
+    if (run <= EPSILON || height <= EPSILON || flow <= EPSILON || line <= height * (1.f - float(M_PI) / 4.f))
+        return {};
+
+    // Allow a change at the layer boundary and take no credit for wiping on the first line.
+    // Actual purge volumes and tool order become available only during slicing.
+    const double depth = line + std::max<size_t>(1, extruders) *
+                                    get_wipe_depth(config.opt_float("prime_volume"), height, line, flow, spacing, run);
+    // One line covers rounding the brim to whole loops and the outer half extrusion.
+    double margin = config.opt_float("prime_tower_brim_width") + line;
+    if (config.opt_enum<WipeTowerWallType>("wipe_tower_wall_type") == wtwRib) {
+        const double rib = std::min(config.opt_float("wipe_tower_rib_width"), std::min<double>(width, depth) / 2.);
+        margin += (rib + std::max(0., config.opt_float("wipe_tower_extra_rib_length"))) / 2.;
+    }
+    return {{-margin, -margin}, {width + margin, depth + margin}};
+}
+
 // Appends a toolchange into m_plan and calculates neccessary depth of the corresponding box
 void WipeTower2::plan_toolchange(float z_par, float layer_height_par, unsigned int old_tool,
                                 unsigned int new_tool, float wipe_volume)

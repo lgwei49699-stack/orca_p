@@ -3,10 +3,16 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:9d93f875de67406673c70c78d28e7a8de45fd96981d678b33b88b39196d757f0",
-  "reason": "2026-12-09 扩展共享垫层准备测试，核对关闭后清理共享标记并保留独立占位。 2026-12-17 复核。增加云工艺比较基准的隔离回归，沿用现有 Catch2 测试目标。 2026-12-24 增加 RaftObjectWalls 测试，复用合成方块检查筏层、墙生成器和开关切换。 2026-12-24 补充支撑落脚、等外扩、气隙和共享路径覆盖，修正无筏层对照件的测试准备。 共享垫层复核。补充模型间距、临界距离、换点避障、缓存及副本连接回归。 2026-12-25 补充阈值内缩、偏心轮廓、独立小岛和五层挤出开关回归。 2026-12-25 补充首层基底连接的六种加速度及速度兼容场景。 2026-12-25 新增共享组多基底层、按层归属、关闭恢复与不兼容工艺回退覆盖。 2026-12-25 检查邻近合并、实际铺料、30 mm 临界、避让、缓存还原和多实例独立回归。 2026-12-25 新增 [LowContact] 对照真实出料和五个物理层的外扩范围，修复前失败，修复后通过。"
+  "source_fingerprint": "sha256:381c14e703d988ef3af6aad02183f6a2f0e6e13952525fc5102d7373f4b488d8",
+  "reason": "2026-12-25 合并模型台阶、低悬挑、贯穿分块、分盘、首层墙、云工艺与擦料塔回归，保留多模型 CLI 验证。"
 }
 -->
+
+## 擦料塔回归
+
+`test_cli_source_group_arrange.py` 的 `verify_wipe_tower_positions` 使用 EP7 数据生成缩小平台，检查单色、按色多盘、矩形及 Rib、低层高、坐标覆盖、越界和碰撞。`tower-rib-repeated-xy` 用三色圆角塔核对 Brim 内所有坐标，包括没有挤出的移动，避免只检查正挤出线段时遗漏跳线。运行示例见[验证记录](../validation/2026-12-20-ep7-wipe-tower.md)。
+
+Linux AppImage 解包并移除构建 SDK 的访问后，运行 `scripts/test_cli_model_check.py`，覆盖单件和批量模型检查与修复，包括 25 件输入的顺序、损坏件隔离及重复文件的独立输出。证据随现有 MeshLib 验证文件上传。见[合并验证](../validation/2026-12-17-multi-model-repair.md)。
 
 `scripts/test_cli_source_group_arrange.py` 接受当前 CLI 以及 `--machine`、`--process`、`--filament` 三份已解析配置。它在隔离目录生成合成组件，检查真实切片、3MF 对象归属、纯 JSON 模式中的超大件插盘顺序及后续组件回填、组间回退、耗材槽位、擦料塔重新试摆及参数冲突。 [来源组验证](../validation/2026-11-10-cli-source-group-arrangement.md)
 
@@ -295,6 +301,10 @@ Thingi10K 下载工具只用 Python 3.9+ 标准库，固定官方 Hugging Face �
 `[Arrange]` 覆盖自动和显式模型间距。[分盘验证](../validation/2026-12-24-raft-arrange-sharing.md)
 
 ## 修改与验证
+
+[Linux 2.3.2 合并与回归记录](../validation/2026-12-25-linux232-master.md)
+
+用 `fff_print_tests '[OrganicGap]'` 运行模型台阶上有机树的碰撞与落脚检查。覆盖重叠被最小层高限制、首两层台阶、支撑阻挡体、传统筏层和无筏层等条件。[切片与验证记录](../validation/2026-12-21-organic-raft-gap.md)
 
 `[Raft][Connect]` 检查分块前的基底合并，覆盖 30 mm 临界距离、倒角轮廓、相交组与近邻组的分块开关、单对象多落脚区、多实例独立、逐层加速度归属、禁区、工艺不兼容及缓存重切。三件五层用例核对基底空隙的实际铺料、贯穿中间层和顶层的切缝，以及上层轮廓外的空白区。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
 
