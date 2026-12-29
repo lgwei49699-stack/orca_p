@@ -323,11 +323,11 @@ TEST_CASE("Stage ASCII STL ignores non-finite normals but requires finite vertic
 
 TEST_CASE("Stage comparison distinguishes zero-area cleanup from lost valid surfaces", "[ModelStageReport]")
 {
-    auto      candidate = make_cube(10., 10., 10.);
-    auto      source    = candidate;
-    const int far       = int(source.its.vertices.size());
+    auto      candidate    = make_cube(10., 10., 10.);
+    auto      source       = candidate;
+    const int first_vertex = int(source.its.vertices.size());
     source.its.vertices.insert(source.its.vertices.end(), {{20.f, 0.f, 0.f}, {30.f, 0.f, 0.f}, {40.f, 0.f, 0.f}});
-    source.its.indices.emplace_back(far, far + 1, far + 2);
+    source.its.indices.emplace_back(first_vertex, first_vertex + 1, first_vertex + 2);
     SECTION("Exact zero-area tail removal preserves every real face")
     {
         const auto change = compare_model_stage_meshes(source, candidate);
@@ -340,8 +340,8 @@ TEST_CASE("Stage comparison distinguishes zero-area cleanup from lost valid surf
     }
     SECTION("A nearly collinear triangle still has area and cannot be excluded")
     {
-        source.its.vertices[far + 2].y() = 0.000001f;
-        const auto change                = compare_model_stage_meshes(source, candidate);
+        source.its.vertices[first_vertex + 2].y() = 0.000001f;
+        const auto change                         = compare_model_stage_meshes(source, candidate);
         CHECK(change.at("reference_excluded_degenerate_faces") == 0);
         CHECK_FALSE(change.contains("degenerate_cleanup_preserves_surface"));
     }
@@ -634,12 +634,20 @@ TEST_CASE("Reconstruction eligibility never clears unsupported data", "[ModelRec
     SECTION("multiple volumes") { object.add_volume(make_cube(1., 1., 1.)); }
     SECTION("layer profile") { object.layer_height_profile.set({0., 0.2, 10., 0.1}); }
     SECTION("connector") { object.volumes.front()->cut_info.is_connector = true; }
-    REQUIRE_FALSE(model_reconstruction_ineligibility(object).empty());
+    const auto reason = model_reconstruction_ineligibility(object);
+    REQUIRE_FALSE(reason.empty());
     const auto                 identity = model_reconstruction_source_identity(object);
     ModelReconstructionOptions options;
-    options.voxel_mm                  = 0.1;
-    auto                       result = reconstruct_model_candidate(model, 0, options);
-    CHECK(result.status == "unsupported");
+    options.voxel_mm  = 0.1;
+    const auto result = reconstruct_model_candidate(model, 0, options);
+    if (model_reconstruction_available()) {
+        CHECK(result.status == "unsupported");
+        CHECK(result.message == reason);
+    } else {
+        // Backend availability is checked before object eligibility.
+        CHECK(result.status == "failed");
+        CHECK(result.message.find("does not include the MeshLib SDK backend") != std::string::npos);
+    }
     CHECK_FALSE(result.candidate_model);
     CHECK(model_reconstruction_source_identity(object) == identity);
     CHECK_FALSE(result.report.at("print_ready").get<bool>());

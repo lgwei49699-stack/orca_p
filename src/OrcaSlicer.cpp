@@ -122,7 +122,7 @@ using namespace Slic3r;
 #define MAX_CLONEABLE_SIZE 512
 
 // Model instances and generated brims are in world coordinates, unlike the plate-local anchor.
-static bool cli_tower_conflicts(const Print& print, Polygon tower)
+static bool cli_tower_conflicts(const Print& print, Slic3r::Polygon tower)
 {
     const auto origin = print.get_plate_origin();
     tower.translate(scale_(origin.x()), scale_(origin.y()));

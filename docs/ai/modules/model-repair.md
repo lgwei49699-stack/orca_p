@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "model-repair",
-  "source_fingerprint": "sha256:79b83fedf090a1047db3c4499b9a054f055466ead7a3ffba65612ccd272cf419",
-  "reason": "2026-12-28 单件和多件共用 v4 摘要，逐个处理并为坏输入保留原位。完整检查保留主线自交回退和计数上限，基础检查沿用原有判定。"
+  "source_fingerprint": "sha256:90377bf169c6630f6cb3e5c4dfa3ff66d8f324d908504dca4302f70ba1cb771f",
+  "reason": "2026-12-28 完整自交检查恢复 CGAL 原始三角面枚举，核对重复面、非流形边及真实交叉的计数。保留 basic 和批量摘要，核对未启用 MeshLib 的重建测试。"
 }
 -->
 
@@ -55,9 +55,9 @@ GUI 与 CLI 共用一次 MeshLib 原生重建，恢复 SDK 默认预细分和绕
 
 ## 核心流程
 
-完整检查在排除退化三角面后尝试构建 CGAL `Surface_mesh`，仅在全部面都加入成功时使用其自交枚举，并按有效面编号映射回原面编号。如果任何面无法加入，改用全部有效三角面沿 X 轴排序，先排除包围盒不相交的面，再用精确相交判断。只接触公共顶点或公共边的邻面不计为自交，重复面由重复检查报告。回退不补洞、不翻面，也不把未能加入的面丢弃。大量包围盒重合时，回退的候选对数最坏可达平方量级。
+完整检查排除退化面后，直接用 CGAL `triangle_soup_self_intersections` 枚举有效三角面之间的相交对，再映射回原面编号。遇到非流形边也沿用同一路径，避免单个缺陷让整件改用手工候选遍历。反向重合的两面彼此只计为重复，独立的真实交叉仍计入自交。见[自交检测回归](../validation/2026-12-28-windows-model-inspection.md)。
 
-CLI 的 `--check-model --model-inspection-mode full` 通过 `ModelCheckWorkflow` 调用 `inspect_model_mesh`。达到上限后仍尝试多找一对，以区分完整计数和下界。GUI 模型修复的基础检查及 CLI 的 `basic` 路径仍按原有顺序判断缺陷是否存在，不走这里的完整枚举。修复流程中请求完整检查的阶段共用上述实现。
+CLI 的 `--check-model --model-inspection-mode full` 通过 `ModelCheckWorkflow` 调用 `inspect_model_mesh`。达到上限后仍尝试多找一对，以区分完整计数和下界。CLI 的 `basic` 仍按原顺序判断缺陷是否存在。GUI 的普通修复继续通过 `MeshBoolean::cgal::requires_repair` 判断，显式重建的完整检查与 CLI 共用上述枚举。
 
 2026-11-03 入库前复核：CLI重建帮助统一为120/180/300秒和“整个进程内存”，避免把macOS physical footprint误写为RSS；同步完整简中翻译键。删除已移除Alpha Wrap函数遗留的孤立注释，不恢复CGAL重建。当前Mac构建及共享核心/CLI回归通过，GUI行为未改，完整审核与发布边界见[当前记录](../validation/2026-10-31-cgal-621-upgrade.md)。
 

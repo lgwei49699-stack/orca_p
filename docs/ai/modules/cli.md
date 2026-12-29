@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:d642783b759b4f4a1cdc2fff524a03e11cc731099e9f672d1fcfc1383d4515df",
-  "reason": "2026-12-25 合入共享分盘与筏层选项，保留批量模型检查协议和擦料塔定位选项。GUI 与 CLI 共用切片核心。"
+  "source_fingerprint": "sha256:4c513ee8fab0efac6d8fffadc92269a9c2d4d0a2087b0774979ee0dd5d4d3af7",
+  "reason": "2026-12-28 擦料塔碰撞检查的轮廓参数显式限定为 Slic3r::Polygon，避免 Windows GDI 同名冲突。坐标变换与碰撞规则不变。"
 }
 -->
 
@@ -12,7 +12,7 @@
 
 `--wipe-tower-top-right 178,178` 以每盘局部毫米指定塔脚最右、最后的两条边。塔 Brim、加强筋及料线半宽已包含在内。只支持旋转角 0°。该选项优先于工程和 CLI 的塔身 XY，不自动开启塔。`--ignore-wipe-tower` 优先。未传新选项时沿用原定位方式。自动摆盘和独立切片要使用相同的参数和耗材绑定。
 
-仅导出 3MF 时保存估算的塔身左前角，切片后保存实测反推的左前角。未把新参数写入预设或工程。塔脚越界或落入设备禁区报 `-2`，切片后的模型冲突沿用 `-101`。[用法与验证](../validation/2026-12-20-ep7-wipe-tower.md)
+仅导出 3MF 时保存估算的塔身左前角，切片后保存实测反推的左前角。未把新参数写入预设或工程。塔脚越界或落入设备禁区报 `-2`，切片后的模型冲突沿用 `-101`。碰撞检查使用 `Slic3r::Polygon`，显式限定命名空间以避开 Windows GDI 的 `Polygon`。见[Windows 构建记录](../validation/2026-12-28-windows-model-inspection.md)。[用法与验证](../validation/2026-12-20-ep7-wipe-tower.md)
 
 ## 分盘时预留独立垫层空间
 

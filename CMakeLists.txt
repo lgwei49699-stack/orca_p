@@ -690,17 +690,21 @@ function(orcaslicer_copy_dlls target config postfix output_dlls)
             ${TOP_LEVEL_PROJECT_DIR}/deps/WebView2/lib/win-${_arch}/WebView2Loader.dll
         DESTINATION ${_out_dir})
 
-    get_filename_component(_openssl_root "${OPENSSL_INCLUDE_DIR}" DIRECTORY)
-    if (_arch STREQUAL "x64")
-        set(_openssl_suffix "-x64")
-    else ()
+    # The bundled OpenSSL 1.1.1w is static. Only shared OpenSSL 3 needs these runtime DLLs.
+    set(_openssl_dlls "")
+    get_target_property(_crypto_type OpenSSL::Crypto TYPE)
+    if (OPENSSL_VERSION VERSION_GREATER_EQUAL "3" AND NOT OPENSSL_USE_STATIC_LIBS AND NOT _crypto_type STREQUAL "STATIC_LIBRARY")
+        get_filename_component(_openssl_root "${OPENSSL_INCLUDE_DIR}" DIRECTORY)
         set(_openssl_suffix "")
+        if (_arch STREQUAL "x64")
+            set(_openssl_suffix "-x64")
+        endif ()
+        foreach (_lib IN ITEMS libcrypto libssl)
+            set(_dll "${_lib}-3${_openssl_suffix}.dll")
+            file(COPY "${_openssl_root}/bin/${_dll}" DESTINATION "${_out_dir}")
+            list(APPEND _openssl_dlls "${_out_dir}/${_dll}")
+        endforeach ()
     endif ()
-    find_file(_openssl_crypto_dll NAMES "libcrypto-3${_openssl_suffix}.dll"
-              PATHS "${_openssl_root}/bin" NO_DEFAULT_PATH REQUIRED)
-    find_file(_openssl_ssl_dll NAMES "libssl-3${_openssl_suffix}.dll"
-              PATHS "${_openssl_root}/bin" NO_DEFAULT_PATH REQUIRED)
-    file(COPY "${_openssl_crypto_dll}" "${_openssl_ssl_dll}" DESTINATION "${_out_dir}")
 
     file(COPY ${CMAKE_PREFIX_PATH}/bin/occt/TKBO.dll
             ${CMAKE_PREFIX_PATH}/bin/occt/TKBRep.dll
@@ -735,8 +739,7 @@ function(orcaslicer_copy_dlls target config postfix output_dlls)
         ${_out_dir}/libgmp-10.dll
         ${_out_dir}/libmpfr-4.dll
         ${_out_dir}/WebView2Loader.dll
-        ${_out_dir}/libcrypto-3${_openssl_suffix}.dll
-        ${_out_dir}/libssl-3${_openssl_suffix}.dll
+        ${_openssl_dlls}
         ${_out_dir}/TKBO.dll
         ${_out_dir}/TKBRep.dll
         ${_out_dir}/TKCAF.dll

@@ -644,6 +644,29 @@ TEST_CASE("A degenerate record is not a second surface at an open edge", "[Model
     REQUIRE(result["issues"]["nonmanifold_edge"]["count"] == 0);
 }
 
+TEST_CASE("Full inspection counts opposite duplicates independently of a distant nonmanifold edge", "[ModelRepair][Inspection]")
+{
+    indexed_triangle_set sheet;
+    sheet.vertices         = {{-10.f, 0.f, 0.f}, {-9.f, 0.f, 0.f}, {-10.f, 1.f, 0.f}};
+    sheet.indices          = {{0, 1, 2}, {0, 2, 1}};
+    auto       mesh        = make_cube(10., 10., 10.);
+    const bool shared_edge = GENERATE(false, true);
+    if (shared_edge) {
+        auto other = mesh;
+        other.translate(10.f, 10.f, 0.f);
+        mesh.merge(other);
+    }
+    mesh.merge(TriangleMesh(std::move(sheet)));
+    const auto result = inspect_model_mesh(mesh);
+    CHECK(result["issues"]["nonmanifold_edge"]["count"] == (shared_edge ? 1 : 0));
+    CHECK(result["issues"]["duplicate"]["count"] == 1);
+    CHECK(result["issues"]["self_intersection"]["count"] == 0);
+    CHECK(result["issues"]["self_intersection"]["complete"] == true);
+
+    mesh.merge(inspection_crossing_pair(-20.f));
+    CHECK(inspect_model_mesh(mesh)["issues"]["self_intersection"]["count"] == 1);
+}
+
 TEST_CASE("Preparation failure leaves all earlier objects unchanged", "[ModelRepair][Preparation]")
 {
     auto mesh = make_cube(10., 10., 10.);

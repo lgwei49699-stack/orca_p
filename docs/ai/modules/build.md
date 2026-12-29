@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "build",
-  "source_fingerprint": "sha256:1b4f5afbebfc2c48c2053432dbdab79288b353ca95342fa998fb4d6ef428a1d2",
-  "reason": "2026-12-28 核对主线 CGAL 6.2.1 的包含顺序、Windows OpenSSL 3 动态库复制与安装。Linux 解包验证增加单件及多件 CLI 回归，打包配置保留。"
+  "source_fingerprint": "sha256:39c5ffbef6e5b76327827fa0cd14636bfd016b3309ba632f29bc4eefd42a4153",
+  "reason": "2026-12-28 核对 Windows 静态 OpenSSL 1.1.1w 和动态 OpenSSL 3 的 DLL 复制及安装条件，补齐静态库链接时所需的 crypt32。仅 Windows 额外配置 libslic3r 的 CGAL 链接和头文件优先级。"
 }
 -->
 
@@ -111,9 +111,9 @@ Windows GFD 设备选择的循环辅助实现注册在 `src/slic3r/CMakeLists.tx
 
 当前发布分支使用 CGAL 6.2.1。`MeshRepair.cpp` 与其余源码继承相同的 CGAL 编译配置，避免 `Kd_tree` 等共享模板在同一程序内采用不同的内存布局。高级修复自身的部件并行仍使用 `TBB::tbb`。 [高级修复崩溃与平台回归](../validation/2026-11-07-cgal-repair-build.md)
 
-Windows 的 `orcaslicer_copy_dlls` 从 OpenSSL 安装前缀的 `bin` 目录查找 OpenSSL 3 的 libcrypto 与 libssl。x64 使用 `-x64` 后缀，x86 不加后缀。找不到对应 DLL 时配置失败。两个文件均复制到运行目录并进入安装清单。升级 OpenSSL 或切换依赖目录时应复核 CMake 缓存里的两个 DLL 路径。
+Windows 的 `orcaslicer_copy_dlls` 仅在使用动态 OpenSSL 3 时，从当前 OpenSSL 安装前缀的 `bin` 复制 libcrypto 和 libssl，并将二者加入运行库清单。x64 使用 `-x64` 后缀，x86 不加后缀，缺 DLL 时配置失败。仓库自带静态 OpenSSL 1.1.1w，无需这些 DLL。Windows 的 `libslic3r` 私有链接 `crypt32`，让不依赖 libcurl 的测试目标也能解析静态 libcrypto 的证书存储符号。外部静态 OpenSSL 3 使用声明为静态的 CMake 目标，或在 FindOpenSSL 无法从 .lib 区分时显式指定 `OPENSSL_USE_STATIC_LIBS=ON`。见[Windows 构建验证](../validation/2026-12-28-windows-model-inspection.md)。
 
-Windows `master` 的本地旧依赖前缀仍含 CGAL 5.4，独立的 6.2.1 release 包用于本次重建。`libslic3r` 中的 `TextureToColor/ColorUtils.cpp` 也使用 CGAL，因此该目标直接接入同一 CGAL CMake 目标，并让 6.2.1 头文件路径先于旧前缀，避免混用版本。本次配置、编译和启动身份见 [Windows 重建记录](../validation/2026-12-11-windows-rebuild-launch.md)。
+[旧版 Windows 构建](../validation/2026-12-11-windows-rebuild-launch.md)曾在同一个依赖前缀找到 CGAL 5.4。为避免 `TextureToColor/ColorUtils.cpp` 等文件误用旧头文件，仅在 `WIN32` 下让 `libslic3r` 额外链接选定的 CGAL 目标并优先包含其头文件。各平台保留既有 `libslic3r_cgal` 配置。macOS 和 Linux 沿用 2.3.2 的 CGAL 链接与包含顺序。见[验证记录](../validation/2026-12-28-windows-model-inspection.md)。
 
 ## 修改与验证
 

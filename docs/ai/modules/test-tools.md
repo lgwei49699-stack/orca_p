@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "test-tools",
-  "source_fingerprint": "sha256:381c14e703d988ef3af6aad02183f6a2f0e6e13952525fc5102d7373f4b488d8",
-  "reason": "2026-12-25 合并模型台阶、低悬挑、贯穿分块、分盘、首层墙、云工艺与擦料塔回归，保留多模型 CLI 验证。"
+  "source_fingerprint": "sha256:6d503ecb5fda65063393679e9c1c5ff5f07e1f7cf3fafe0d4be2770ea7a0da92",
+  "reason": "2026-12-28 增加完整检测对反向重复面与非流形边的组合用例，消除 Windows far 宏与测试变量冲突，按 MeshLib 可用性检查重建拒绝原因。"
 }
 -->
 
@@ -301,6 +301,8 @@ Thingi10K 下载工具只用 Python 3.9+ 标准库，固定官方 Hugging Face �
 `[Arrange]` 覆盖自动和显式模型间距。[分盘验证](../validation/2026-12-24-raft-arrange-sharing.md)
 
 ## 修改与验证
+
+`test_model_inspection.cpp` 的 `Full inspection counts opposite duplicates*` 分别构造带和不带远端非流形边的模型，检查反向重合面与真实交叉的计数。重建测试用 `first_vertex` 定位额外三角形，避免 Windows 头文件的 `far` 宏。重建资格用例在 MeshLib 可用时校验对象不支持的原因，不可用时校验后端缺失的提示。两种配置都必须保留原对象且不生成候选。见[跨平台检测验证](../validation/2026-12-28-windows-model-inspection.md)。
 
 [Linux 2.3.2 合并与回归记录](../validation/2026-12-25-linux232-master.md)
 
