@@ -189,8 +189,20 @@ Polygons make_raft_outline(Polygons footprint, RaftOutlineType type, const Polyg
 ExPolygons smooth_raft_outline(const ExPolygons& areas, double smoothing, double cleanup_width)
 {
     ExPolygons outline = union_ex(areas);
-    if (smoothing > 0.)
-        outline = closing_ex(outline, scale_(smoothing), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
+    if (smoothing > 0.) {
+        if (RAFT_JOIN_SEPARATE_ISLANDS || outline.size() < 2) {
+            outline = closing_ex(outline, scale_(smoothing), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
+        } else {
+            // A single object or an overlapping base can still have disconnected
+            // feet above it. Round each island without closing the gap between them.
+            ExPolygons rounded;
+            for (const auto& island : outline)
+                append(rounded, closing_ex(ExPolygons{island}, scale_(smoothing), jtRound, scale_(RAFT_ARC_TOLERANCE_MM)));
+            rounded = union_ex(rounded);
+            if (rounded.size() == outline.size())
+                outline = std::move(rounded);
+        }
+    }
     // Thin-edge cleanup also applies at zero smoothing. Never round the cuts.
     return opening_ex(outline, scale_(cleanup_width), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
 }
@@ -200,7 +212,8 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
                                     const Polygons&                bed,
                                     const RaftGeometryOptions&     options,
                                     double                         cleanup_width,
-                                    const std::function<void()>&   cancel)
+                                    const std::function<void()>&   cancel,
+                                    const RaftOutlineAdjustment&   adjust_uncut)
 {
     RaftGeometryPlan result{layers, std::vector<size_t>(layers.size(), 0), false, {}};
     if (layers.empty() || (!options.segmented && options.smoothing == 0.) || layers.size() != phase_insets.size() ||
@@ -211,7 +224,6 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
         std::any_of(phase_insets.begin(), phase_insets.end(), [](double v) { return !std::isfinite(v) || v < 0.; }))
         return result;
 
-    ExPolygons base_gaps;
     result.uncut_layers.reserve(layers.size());
     for (size_t i = 0; i < layers.size(); ++i) {
         if (cancel)
@@ -222,7 +234,16 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
         // Smoothing must never fill a printer exclusion, even if it fills a
         // small raft hole. The downstream path clip also includes bead width.
         result.uncut_layers.push_back(intersection_ex(outline, bed));
-        const ExPolygons& uncut = result.uncut_layers.back();
+    }
+    // A cut must never be widened or filled by a later smoothing pass.
+    // Keep the adjusted parents for fragment and bearing checks as well.
+    if (adjust_uncut)
+        adjust_uncut(result.uncut_layers);
+    ExPolygons base_gaps;
+    for (size_t i = 0; i < layers.size(); ++i) {
+        if (cancel)
+            cancel();
+        const ExPolygons& uncut = result.uncut_layers[i];
         if (options.segmented && i == 0) {
             ExPolygons sections;
             for (const ExPolygon& island : uncut) {

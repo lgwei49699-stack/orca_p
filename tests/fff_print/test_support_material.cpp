@@ -5645,8 +5645,8 @@ TEST_CASE("Shared segmented rafts split merged outlines and restore after moving
 }
 
 namespace {
-// Only the base reaches its neighbour in these fixtures. The narrower upper
-// footprints stay more than two smoothing radii apart.
+// Only the base reaches its neighbour by smoothing alone. The narrower
+// upper footprints need the common outline to span the gap.
 DynamicPrintConfig nearby_raft_config()
 {
     DynamicPrintConfig config = raft_bed_test_config();
@@ -5693,14 +5693,28 @@ TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and ca
     const Point      right  = print.objects().back()->instances().front().shift;
     // Neither 38 mm base needs cuts on its own. Only segmentation cuts
     // the 80 mm merged base through the new material at X = 50.
-    REQUIRE(raft_path_owners(print, 0) == 1);
-    require_shared_base_band(base, 49., 50.);
-    require_shared_base_band(base, 51., 50.);
-    REQUIRE(intersection_ex(base, seam).empty() == segmented);
-    if (!segmented)
-        REQUIRE(base.size() == 1);
-    for (size_t i : {1u, 2u})
-        REQUIRE(intersection_ex(geometry_layer_material(print, i), gap).empty());
+    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+        REQUIRE(raft_path_owners(print, 0) == 1);
+        require_shared_base_band(base, 49., 50.);
+        require_shared_base_band(base, 51., 50.);
+        REQUIRE(intersection_ex(base, seam).empty() == segmented);
+        if (!segmented)
+            REQUIRE(base.size() == 1);
+        for (size_t i : {1u, 2u}) {
+            const auto upper = geometry_layer_material(print, i);
+            if (segmented) {
+                REQUIRE(intersection_ex(upper, seam).empty());
+                require_shared_base_band(upper, 49., 50.);
+                require_shared_base_band(upper, 51., 50.);
+            } else
+                require_shared_base_band(upper, 50., 50.);
+        }
+    } else {
+        REQUIRE(raft_path_owners(print, 0) == 2);
+        for (size_t i = 0; i < 3; ++i)
+            REQUIRE(intersection_ex(geometry_layer_material(print, i), gap).empty());
+    }
+    const auto surface = geometry_layer_material(print, 2);
     require_shared_rafts_are_disjoint(print);
     merge_overlapping_rafts(print);
     require_same_geometry_material(geometry_layer_material(print, 0), base);
@@ -5720,6 +5734,7 @@ TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and ca
     REQUIRE(intersection_ex(geometry_layer_material(loaded, 0), gap).empty());
     loaded.process(nullptr, true);
     require_same_geometry_material(geometry_layer_material(loaded, 0), base);
+    require_same_geometry_material(geometry_layer_material(loaded, 2), surface);
     REQUIRE(all_raft_volume(loaded) == Approx(volume));
     neighbour->instances.front()->set_offset(Vec3d(80., 50., 0.));
     neighbour->invalidate_bounding_box();
@@ -5728,12 +5743,118 @@ TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and ca
     REQUIRE(raft_path_owners(print, 0) == 2);
     REQUIRE(intersection_ex(geometry_layer_material(print, 0), gap).empty());
     REQUIRE(geometry_layer_material(print, 0).size() == 2);
+    REQUIRE(intersection_ex(geometry_layer_material(print, 2), gap).empty());
     require_raft_inside_bed(print);
     neighbour->instances.front()->set_offset(Vec3d(71., 50., 0.));
     neighbour->invalidate_bounding_box();
     process_raft_bed_test(print, model, config);
     require_same_geometry_material(geometry_layer_material(print, 0), base);
+    require_same_geometry_material(geometry_layer_material(print, 2), surface);
     REQUIRE(all_raft_volume(print) == Approx(volume));
+}
+
+TEST_CASE("Shared rafts follow the clipped base with each phase margin before cuts", "[SupportMaterial][Raft][Connect]")
+{
+    DynamicPrintConfig config = nearby_raft_config();
+    config.set("raft_segmented", false);
+    config.set("raft_smoothing", 6.);
+    config.set("raft_interface_margin", 6.);
+    config.set("raft_surface_margin", 4.);
+    config.set("raft_interface_layers", 2);
+    config.set("raft_surface_layers", 2);
+    Model model;
+    add_geometry_test_cube(model, 18., Vec3d(29., 50., 0.));
+    ModelObject*     right = add_geometry_test_cube(model, 18., Vec3d(71., 50., 0.));
+    const ExPolygons gap{clearance_rectangle(49., 30., 51., 70.)};
+    Print            print;
+    if (!RAFT_JOIN_SEPARATE_ISLANDS) {
+        // Overlap by 4 mm at the base, with 4 and 8 mm gaps above.
+        right->instances.front()->set_offset(Vec3d(63., 50., 0.));
+        right->invalidate_bounding_box();
+        config.set("raft_segmented", GENERATE(false, true));
+        config.set("raft_chunk_size", 100.);
+        process_raft_bed_test(print, model, config);
+        REQUIRE(raft_path_owners(print, 0) == 1);
+        require_shared_base_band(geometry_layer_material(print, 0), 46., 50.);
+        const ExPolygons upper_gap{clearance_rectangle(45., 30., 47., 70.)};
+        for (size_t i = 1; i < 5; ++i)
+            REQUIRE(intersection_ex(geometry_layer_material(print, i), upper_gap).empty());
+        require_shared_rafts_are_disjoint(print);
+        return;
+    }
+    SECTION("Successive physical layers retain the broad, tapered connection")
+    {
+        process_raft_bed_test(print, model, config);
+        double                  middle_span = 0.;
+        std::vector<ExPolygons> uncut;
+        for (size_t i = 0; i < 5; ++i) {
+            CAPTURE(i);
+            const auto layer = geometry_layer_material(print, i);
+            uncut.push_back(layer);
+            require_shared_base_band(layer, 50., 50.);
+            const auto   band = intersection_ex(layer, gap);
+            const double span = unscale<double>(get_extents(band).size().y());
+            if (i == 1)
+                middle_span = span;
+            if (i >= 3)
+                REQUIRE(span < middle_span - 2.);
+        }
+        require_shared_rafts_are_disjoint(print);
+        // Enabling cuts above the size of this group must not change its paths.
+        config.set("raft_chunk_size", 100.);
+        config.set("raft_segmented", true);
+        process_raft_bed_test(print, model, config);
+        for (size_t i = 0; i < uncut.size(); ++i)
+            require_same_geometry_material(geometry_layer_material(print, i), uncut[i]);
+    }
+    SECTION("Radial cuts leave material on both sides of the neck on every layer")
+    {
+        // Stagger the two cubes to get an 80 x 48 mm base and a radial pattern.
+        model.objects.front()->instances.front()->set_offset(Vec3d(29., 45., 0.));
+        model.objects.front()->invalidate_bounding_box();
+        right->instances.front()->set_offset(Vec3d(71., 55., 0.));
+        right->invalidate_bounding_box();
+        config.set("raft_segmented", true);
+        config.set("raft_chunk_size", 40.);
+        config.set("raft_chunk_gap", 0.8);
+        process_raft_bed_test(print, model, config);
+        REQUIRE(geometry_layer_material(print, 0).size() == 8);
+        // Check the interior of all four cuts, including both diagonals.
+        ExPolygons seams{clearance_rectangle(49.8, 27., 50.2, 73.), clearance_rectangle(11., 49.8, 89., 50.2)};
+        for (double dy : {-24., 24.})
+            seams.emplace_back(Polygon(Points{Point::new_scale(10., 49.8 - dy), Point::new_scale(90., 49.8 + dy),
+                                              Point::new_scale(90., 50.2 + dy), Point::new_scale(10., 50.2 - dy)}));
+        for (size_t i = 0; i < 5; ++i) {
+            CAPTURE(i);
+            REQUIRE(raft_path_owners(print, i) == 1);
+            const auto layer = geometry_layer_material(print, i);
+            REQUIRE(intersection_ex(layer, seams).empty());
+            require_shared_base_band(layer, 44., 50.);
+            require_shared_base_band(layer, 56., 50.);
+        }
+        require_shared_rafts_are_disjoint(print);
+    }
+    SECTION("A bed exclusion through the neck prevents linking at every height")
+    {
+        config.set("raft_segmented", GENERATE(false, true));
+        config.set_key_value("bed_exclude_area", new ConfigOptionPoints({{49., 25.}, {51., 25.}, {51., 75.}, {49., 75.}}));
+        process_raft_bed_test(print, model, config);
+        REQUIRE(raft_path_owners(print, 0) == 2);
+        for (size_t i = 0; i < 5; ++i)
+            REQUIRE(intersection_ex(geometry_layer_material(print, i), gap).empty());
+    }
+    SECTION("A different object margin keeps the original phase outlines")
+    {
+        config.set("raft_segmented", GENERATE(false, true));
+        config.set("raft_chunk_size", 100.);
+        // Keep the parallel interface faces just beyond two smoothing radii.
+        config.set("raft_interface_margin", 5.5);
+        right->config.set("raft_surface_margin", 2.);
+        process_raft_bed_test(print, model, config);
+        require_shared_base_band(geometry_layer_material(print, 0), 50., 50.);
+        for (size_t i = 1; i < 5; ++i)
+            REQUIRE(intersection_ex(geometry_layer_material(print, i), gap).empty());
+    }
 }
 
 TEST_CASE("Nearby raft bases join only where smoothing closes the gap or the edges meet", "[SupportMaterial][Raft][Connect]")
@@ -5749,8 +5870,8 @@ TEST_CASE("Nearby raft bases join only where smoothing closes the gap or the edg
     // Enabling the setting with one active tool does not create a real tower.
     config.set("enable_prime_tower", true);
     Model model;
-    // Parallel sides of two 34 mm bases. Even at zero base gap the upper
-    // footprints are too far apart for either smoothing radius to join.
+    // Parallel sides of two 34 mm bases. The upper footprints can only
+    // join through the shared base, not through per-layer smoothing.
     for (double x : {18., 52. + gap})
         add_geometry_test_cube(model, 14., Vec3d(x, 50., 0.));
     Print print;
@@ -5758,14 +5879,24 @@ TEST_CASE("Nearby raft bases join only where smoothing closes the gap or the edg
     const double     center = 35. + gap / 2.;
     const ExPolygons strip{clearance_rectangle(center - 0.1, 32., center + 0.1, 68.)};
     const ExPolygons base   = geometry_layer_material(print, 0);
-    const bool       joined = gap <= 2. * smoothing;
+    const bool       joined = gap == 0. || (RAFT_JOIN_SEPARATE_ISLANDS && gap <= 2. * smoothing);
     REQUIRE(raft_path_owners(print, 0) == (joined ? 1 : 2));
     REQUIRE(intersection_ex(base, strip).empty() == !joined);
     REQUIRE(base.size() == (joined ? 1 : 2));
     if (joined)
         require_shared_base_band(base, center, 50.);
-    for (size_t i : {1u, 2u})
-        REQUIRE(intersection_ex(geometry_layer_material(print, i), strip).empty());
+    if (!joined || smoothing == 0.) {
+        for (size_t i : {1u, 2u})
+            REQUIRE(intersection_ex(geometry_layer_material(print, i), strip).empty());
+    } else {
+        const auto middle = geometry_layer_material(print, 1);
+        const auto top    = geometry_layer_material(print, 2);
+        config.set("raft_segmented", false);
+        process_raft_bed_test(print, model, config);
+        require_same_geometry_material(geometry_layer_material(print, 0), base);
+        require_same_geometry_material(geometry_layer_material(print, 1), middle);
+        require_same_geometry_material(geometry_layer_material(print, 2), top);
+    }
     require_shared_rafts_are_disjoint(print);
 }
 
@@ -5783,8 +5914,13 @@ TEST_CASE("Close upper raft footprints are smoothed together before segmentation
     process_raft_bed_test(print, model, config);
     for (size_t i = 0; i < 3; ++i) {
         CAPTURE(i);
-        REQUIRE(raft_path_owners(print, i) == 1);
-        require_shared_base_band(geometry_layer_material(print, i), 50., 50.);
+        if (RAFT_JOIN_SEPARATE_ISLANDS) {
+            REQUIRE(raft_path_owners(print, i) == 1);
+            require_shared_base_band(geometry_layer_material(print, i), 50., 50.);
+        } else {
+            REQUIRE(raft_path_owners(print, i) == 2);
+            REQUIRE(intersection_ex(geometry_layer_material(print, i), ExPolygons{clearance_rectangle(49., 30., 51., 70.)}).empty());
+        }
     }
     require_shared_rafts_are_disjoint(print);
 }
@@ -5828,7 +5964,7 @@ TEST_CASE("Diagonal 40 mm cubes keep their own radial cuts without tips in the i
     require_shared_rafts_are_disjoint(print);
 }
 
-TEST_CASE("Two overlapping groups share a nearby base and keep the upper footprints separate", "[SupportMaterial][Raft][Connect]")
+TEST_CASE("Two overlapping groups share the same outline below the cutting threshold", "[SupportMaterial][Raft][Connect]")
 {
     DynamicPrintConfig config = nearby_raft_config();
     config.set("raft_segmented", true);
@@ -5840,15 +5976,25 @@ TEST_CASE("Two overlapping groups share a nearby base and keep the upper footpri
     Print print;
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
-    REQUIRE(raft_path_owners(print, 0) == 1);
-    REQUIRE(base.size() == 1);
-    require_shared_base_band(base, 50., 50.);
-    const ExPolygons gap{clearance_rectangle(40., 30., 60., 70.)};
-    for (size_t i : {1u, 2u})
-        REQUIRE(intersection_ex(geometry_layer_material(print, i), gap).empty());
+    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+        REQUIRE(raft_path_owners(print, 0) == 1);
+        REQUIRE(base.size() == 1);
+        require_shared_base_band(base, 50., 50.);
+    } else {
+        REQUIRE(raft_path_owners(print, 0) == 2);
+        REQUIRE(base.size() == 2);
+        REQUIRE(intersection_ex(base, ExPolygons{clearance_rectangle(49., 30., 51., 70.)}).empty());
+    }
+    const auto middle = geometry_layer_material(print, 1);
+    const auto top    = geometry_layer_material(print, 2);
     merge_overlapping_rafts(print);
     require_same_geometry_material(geometry_layer_material(print, 0), base);
     require_shared_rafts_are_disjoint(print);
+    config.set("raft_segmented", false);
+    process_raft_bed_test(print, model, config);
+    require_same_geometry_material(geometry_layer_material(print, 0), base);
+    require_same_geometry_material(geometry_layer_material(print, 1), middle);
+    require_same_geometry_material(geometry_layer_material(print, 2), top);
 }
 
 TEST_CASE("A chain of nearby bases propagates one real cut through the middle object's upper layers", "[SupportMaterial][Raft][Connect]")
@@ -5867,18 +6013,22 @@ TEST_CASE("A chain of nearby bases propagates one real cut through the middle ob
     process_raft_bed_test(print, model, config);
     const ExPolygons seam{clearance_rectangle(49.9, 44., 50.1, 56.)};
     const ExPolygons side{clearance_rectangle(45., 44., 48., 56.)};
-    const ExPolygons gaps{clearance_rectangle(30., 36., 37., 64.), clearance_rectangle(63., 36., 70., 64.)};
     for (size_t i = 0; i < 5; ++i) {
         CAPTURE(i);
+        if (!RAFT_JOIN_SEPARATE_ISLANDS) {
+            REQUIRE(raft_path_owners(print, i) == 3);
+            const auto separate = geometry_layer_material(print, i);
+            REQUIRE_FALSE(intersection_ex(separate, seam).empty());
+            REQUIRE(intersection_ex(separate, ExPolygons{clearance_rectangle(32., 30., 35., 70.), clearance_rectangle(65., 30., 68., 70.)})
+                        .empty());
+            continue;
+        }
         REQUIRE(raft_path_owners(print, i) == 1);
         const ExPolygons material = geometry_layer_material(print, i);
         REQUIRE(intersection_ex(material, seam).empty());
         REQUIRE_FALSE(intersection_ex(material, side).empty());
-        if (i == 0) {
-            require_shared_base_band(material, 33., 50.);
-            require_shared_base_band(material, 67., 50.);
-        } else
-            REQUIRE(intersection_ex(material, gaps).empty());
+        require_shared_base_band(material, 33., 50.);
+        require_shared_base_band(material, 67., 50.);
     }
     require_shared_rafts_are_disjoint(print);
 }
@@ -5986,12 +6136,12 @@ TEST_CASE("An overlapping group joins a nearby group only when their segmentatio
         set_segmented(right, b);
         set_segmented(other, c);
         process_raft_bed_test(print, model, config);
-        const bool joined = (a || b) == c;
+        const bool joined = RAFT_JOIN_SEPARATE_ISLANDS && (a || b) == c;
         REQUIRE(raft_path_owners(print, 0) == (joined ? 1 : 2));
         REQUIRE(intersection_ex(geometry_layer_material(print, 0), gap).empty() == !joined);
-        REQUIRE(intersection_ex(geometry_layer_material(print, 1), gap).empty());
+        REQUIRE(intersection_ex(geometry_layer_material(print, 1), gap).empty() == !joined);
         const ExPolygons surface = geometry_layer_material(print, 2);
-        REQUIRE(intersection_ex(surface, gap).empty());
+        REQUIRE(intersection_ex(surface, gap).empty() == !joined);
         // The original overlapping pair splits at X = 23 only when planned
         // alone. A combined plan must not keep the pair's former seam.
         REQUIRE(intersection_ex(surface, seam).empty() == ((a || b) && !joined));
@@ -6028,13 +6178,32 @@ TEST_CASE("Smoothing merges nearby rows independently and restores their origina
     config.set("raft_smoothing", 5.);
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
-    REQUIRE(raft_path_owners(print, 0) == 2);
-    REQUIRE(base.size() == 2);
-    for (double y : {20., 80.})
-        require_shared_base_band(base, 50., y);
+    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+        REQUIRE(raft_path_owners(print, 0) == 2);
+        REQUIRE(base.size() == 2);
+        for (double y : {20., 80.})
+            require_shared_base_band(base, 50., y);
+    } else {
+        REQUIRE(raft_path_owners(print, 0) == 4);
+        REQUIRE(base.size() == 4);
+        REQUIRE(intersection_ex(base, ExPolygons{clearance_rectangle(49., 0., 51., 100.)}).empty());
+    }
     REQUIRE(intersection_ex(base, ExPolygons{clearance_rectangle(0., 38., 100., 62.)}).empty());
-    for (size_t i : {1u, 2u})
-        REQUIRE(intersection_ex(geometry_layer_material(print, i), ExPolygons{clearance_rectangle(42., 0., 58., 100.)}).empty());
+    for (size_t i : {1u, 2u}) {
+        const auto upper = geometry_layer_material(print, i);
+        REQUIRE(intersection_ex(upper, ExPolygons{clearance_rectangle(0., 38., 100., 62.)}).empty());
+        if (!RAFT_JOIN_SEPARATE_ISLANDS) {
+            REQUIRE(intersection_ex(upper, ExPolygons{clearance_rectangle(49., 0., 51., 100.)}).empty());
+            continue;
+        }
+        for (double y : {20., 80.}) {
+            require_shared_base_band(upper, 50., y);
+            // Both rows have a broad base but used to taper to ~2.4 mm
+            // at the top. Check actual extrusion across the central band.
+            const auto band = intersection_ex(upper, ExPolygons{clearance_rectangle(49., y - 15., 51., y + 15.)});
+            REQUIRE(Slic3r::area(band) * SCALING_FACTOR * SCALING_FACTOR > 8.);
+        }
+    }
     require_shared_rafts_are_disjoint(print);
     config.set("raft_smoothing", 0.);
     process_raft_bed_test(print, model, config);
@@ -6064,9 +6233,13 @@ TEST_CASE("A single object's separate feet share the base before cuts are planne
     const ExPolygons gap{clearance_rectangle(47.2, 30., 52.8, 70.)};
     const ExPolygons seam{clearance_rectangle(49.9, 30., 50.1, 70.)};
     const ExPolygons base = geometry_layer_material(print, 0);
-    REQUIRE(intersection_ex(base, seam).empty() == cut);
-    require_shared_base_band(base, 48., 50.);
-    require_shared_base_band(base, 52., 50.);
+    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+        REQUIRE(intersection_ex(base, seam).empty() == cut);
+        require_shared_base_band(base, 48., 50.);
+        require_shared_base_band(base, 52., 50.);
+    } else {
+        REQUIRE(intersection_ex(base, gap).empty());
+    }
     REQUIRE(intersection_ex(geometry_layer_material(print, 1), gap).empty());
     REQUIRE(intersection_ex(geometry_layer_material(print, 2), gap).empty());
     merge_overlapping_rafts(print);
@@ -6122,9 +6295,15 @@ TEST_CASE("A close corner remains separate from a pair joined along parallel sid
     Print print;
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
-    REQUIRE(raft_path_owners(print, 0) == 2);
-    REQUIRE(base.size() == 2);
-    require_shared_base_band(base, 31., 32.);
+    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+        REQUIRE(raft_path_owners(print, 0) == 2);
+        REQUIRE(base.size() == 2);
+        require_shared_base_band(base, 31., 32.);
+    } else {
+        REQUIRE(raft_path_owners(print, 0) == 3);
+        REQUIRE(base.size() == 3);
+        REQUIRE(intersection_ex(base, ExPolygons{clearance_rectangle(30., 22., 32., 42.)}).empty());
+    }
     REQUIRE(intersection_ex(base, ExPolygons{clearance_rectangle(54., 43., 57., 46.)}).empty());
     require_shared_rafts_are_disjoint(print);
 }
@@ -6137,7 +6316,7 @@ TEST_CASE("A neighbouring group cannot insert raft material into an occupied or 
     config.set("raft_smoothing", 5.);
     config.set("raft_base_margin", 5.);
     Model model;
-    // The 8 mm base gap spans the obstacle, the 13 mm upper gap stays open.
+    // The original 8 mm base gap spans the obstacle. No phase may enter it.
     add_geometry_test_cube(model, 18., Vec3d(32., 50., 0.));
     add_geometry_test_cube(model, 18., Vec3d(68., 50., 0.));
     const ExPolygons obstacle{clearance_rectangle(48., 48., 52., 52.)};
@@ -6151,8 +6330,12 @@ TEST_CASE("A neighbouring group cannot insert raft material into an occupied or 
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
     REQUIRE(intersection_ex(base, obstacle).empty());
-    REQUIRE(intersection_ex(geometry_layer_material(print, 1), gap).empty());
-    REQUIRE(intersection_ex(geometry_layer_material(print, 2), gap).empty());
+    for (size_t i : {1u, 2u}) {
+        const auto upper = geometry_layer_material(print, i);
+        REQUIRE(intersection_ex(upper, obstacle).empty());
+        if (model.objects.size() == 3)
+            REQUIRE(intersection_ex(upper, gap).empty());
+    }
     require_shared_rafts_are_disjoint(print);
 }
 
@@ -6213,6 +6396,11 @@ TEST_CASE("Nearby bases choose the lower effective acceleration for each merged 
     const std::array<ModelObject*, 3> owners{owner, left, right};
     for (size_t i = 0; i < owners.size(); ++i) {
         CAPTURE(i);
+        if (!RAFT_JOIN_SEPARATE_ISLANDS) {
+            REQUIRE(raft_path_owners(print, i) == 2);
+            REQUIRE(intersection_ex(geometry_layer_material(print, i), ExPolygons{clearance_rectangle(49., 30., 51., 70.)}).empty());
+            continue;
+        }
         REQUIRE(raft_path_owners(print, i) == 1);
         for (const PrintObject* object : print.objects()) {
             const bool expected = object->model_object()->id() == owners[i]->id();
@@ -6220,7 +6408,8 @@ TEST_CASE("Nearby bases choose the lower effective acceleration for each merged 
             REQUIRE(object->config().default_acceleration.value == (object->model_object()->id() == left->id() ? 500. : 3000.));
         }
     }
-    require_shared_base_band(geometry_layer_material(print, 0), 50., 50.);
+    if (RAFT_JOIN_SEPARATE_ISLANDS)
+        require_shared_base_band(geometry_layer_material(print, 0), 50., 50.);
     require_shared_rafts_are_disjoint(print);
 }
 
