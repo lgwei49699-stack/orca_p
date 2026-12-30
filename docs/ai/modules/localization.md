@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:10899b035e456e1ddb1f0f69b3131f5b7d03757c59a822b4c00ce49c975ec53d",
-  "reason": "2026-12-30 筏层分块的英文原文与简中提示改为描述平滑后连通的条件。已核对编译资源。"
+  "source_fingerprint": "sha256:1142a9baf2e0aeab1c76bfd557d8bf319a71181016a64368d824d9a2a0facfd4",
+  "reason": "2026-12-30 同步筏层轮廓平滑中英文说明，核对 msgfmt 及构建资源中的实际译文。"
 }
 -->
 

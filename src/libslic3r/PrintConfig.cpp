@@ -4325,9 +4325,9 @@ void PrintConfigDef::init_fff_params()
                         0.1, 5.0, 0.8, comAdvanced);
     add_cura_raft_float(
         "raft_smoothing", L("Raft outline smoothing"),
-        L("Round inward raft corners and fill small raft holes using closing, then clean thin edges using the brim line width. "
-          "Zero disables closing; edge cleanup still runs when segmentation is enabled. Printable bed exclusions stay clear. "
-          "Uses the same compatibility restrictions as raft segmentation."),
+        L("Round inward corners and fill small holes. Smoothing can join nearby compatible raft bases even when segmentation is off. "
+          "Set this to zero to keep gaps between separate bases. Segmentation still trims thin edges using the brim line width. "
+          "Keep-out areas on the build plate stay clear."),
         "mm", 0.0, 20.0, 0.0, comAdvanced);
 
     add_cura_raft_int("raft_base_layers", L("Raft base layers"),

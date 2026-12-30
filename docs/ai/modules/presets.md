@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:29381eb4b045253101305ed30e14f4e815b55a61ef25bca7dda89541a2dde352",
-  "reason": "2026-12-30 配置定义只更新筏层分块提示，沿用原有开关、平滑范围及工艺默认值。"
+  "source_fingerprint": "sha256:d2272da7b4b02959a8b3b60db6e48711c5764b76f81129a8faf1027f20f1c3f5",
+  "reason": "2026-12-30 仅更新筏层轮廓平滑提示，选项名称、范围、单位和默认值均不变。"
 }
 -->
 

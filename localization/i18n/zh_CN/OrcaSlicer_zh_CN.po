@@ -13724,8 +13724,8 @@ msgstr "筏层分块之间的间隙，按挤出线边缘测量。较大的间隙
 msgid "Raft outline smoothing"
 msgstr "筏层轮廓平滑"
 
-msgid "Round inward raft corners and fill small raft holes using closing, then clean thin edges using the brim line width. Zero disables closing; edge cleanup still runs when segmentation is enabled. Printable bed exclusions stay clear. Uses the same compatibility restrictions as raft segmentation."
-msgstr "通过闭运算修整筏层内凹角、填平小孔，再按 Brim 线宽清理细边。0 表示关闭闭运算；开启分块时仍会清理细边。打印平台禁打区始终保留。适用范围与筏层分块功能相同。"
+msgid "Round inward corners and fill small holes. Smoothing can join nearby compatible raft bases even when segmentation is off. Set this to zero to keep gaps between separate bases. Segmentation still trims thin edges using the brim line width. Keep-out areas on the build plate stay clear."
+msgstr "修圆筏层内凹角并填平小孔。即使关闭分块，平滑也可能使工艺兼容的相邻基底连成一片。设为 0 可保留原本分开的基底间隙。开启分块时仍会按 Brim 线宽清理细边。打印平台禁打区始终保留。"
 
 msgid "Raft top margin"
 msgstr "筏层顶层外扩量"

@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:858efae9a3b409153931f1e410e79d38e702b7547cd94fdadcb88ce01eb6d937",
-  "reason": "2026-12-30 本轮只改分块前的基底分组和提示。各阶段墙数、模型首层墙优化及外墙算法保持不变。"
+  "source_fingerprint": "sha256:fdb245106868da95422efc83a01774f5497932edf38fc6f8adc9c37b7a07beb2",
+  "reason": "2026-12-30 新增的共享基底沿用工艺墙数。未修改墙线算法或筏上模型首层参数。"
 }
 -->
 

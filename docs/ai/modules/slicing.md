@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:7ce8a768e8e0a91c7cd566e04e10089900ff38cb474a3e5b0406a512a26a9242",
-  "reason": "2026-12-30 Cura V1 的 Orca 风格在合并之前完成独立支撑路径简化，保证缓存、重复切片和删除邻居后使用一致的轮廓。保留近床边约束。复核邻近分组、重复合并和缓存恢复时的轮廓来源。"
+  "source_fingerprint": "sha256:988f8a84812dc57209a24f76f4197513f4947cd725013f4c9c7707600013508e",
+  "reason": "2026-12-30 支撑生成后共享合并可处理未分块基底，复核移动、缓存恢复及工程重开。"
 }
 -->
 
@@ -56,7 +56,7 @@ Print::apply 将 Model 和完整配置拆成 PrintObject／PrintRegion，检测�
 
 PrintTryCancel 与步骤状态配合，异常／取消不得标为完成。只使 posSlice 失效而漏掉依赖阶段会造成重切与首次切片不一致；修改依赖应验证新建和重用 Print 两条路径。
 
-GUI 和 CLI 均由 `Print::process` 在支撑生成后调用 `merge_overlapping_rafts`。使用 Cura V1 的 Orca 风格时，`generate_support_material` 在合并前完成独立支撑路径的 `posSimplifySupportPath`，保留靠近平台边界及禁区的线段。首次合并、重切和恢复备份使用相同的挤出范围。后续简化阶段跳过已完成的步骤，保留共享路径。其他轮廓仍按原时序简化。见[圆角与缓存回归](../validation/2026-12-17-cura-raft-outline.md)。缓存保留各对象原始路径，重切时按当前位置和有效配置重新合并。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
+GUI 和 CLI 均由 `Print::process` 在支撑生成后调用 `merge_overlapping_rafts`。使用 Cura V1 的 Orca 风格时，`generate_support_material` 在合并前完成独立支撑路径的 `posSimplifySupportPath`，保留靠近平台边界及禁区的线段。首次合并、重切和恢复备份使用相同的挤出范围。后续简化阶段跳过已完成的步骤，保留共享路径。其他轮廓仍按原时序简化。见[圆角与缓存回归](../validation/2026-12-17-cura-raft-outline.md)。缓存保留各对象原始路径，重切时按当前位置和有效配置重新合并。关闭分块保留平滑合并，平滑归零时恢复原本分离的基底。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 ## 修改与验证
 

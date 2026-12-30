@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "arrangement",
-  "source_fingerprint": "sha256:cc93e4879429c4c2c4a5aab0813e8e49dfbdcd36fbe55ee061e622ea498edb51",
-  "reason": "2026-12-30 确认邻近合并在排布后处理，12 组共享和独立排布的位置、盘数与基准一致。"
+  "source_fingerprint": "sha256:d21fb434ee9d2c2ab9f01e512a801ad26649cfbb2f64a4cc69633c27ed7578fc",
+  "reason": "2026-12-30 自动摆放及共享预留不变。邻近整片合并在摆位确定后执行，排布回归通过。"
 }
 -->
 

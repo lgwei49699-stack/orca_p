@@ -396,9 +396,9 @@ bool touches_material(const ExPolygon& island, const ExPolygons& material, const
 
 using RaftGroups = std::map<size_t, std::vector<size_t>>;
 
-// Only compatible segmented groups may share a base across a gap. A pair of
-// offsets can meet at twice the smoothing radius, but that is only a search
-// bound. Closing, edge cleanup and the printable bed decide connectivity.
+// Smoothing may join compatible bases with or without segmentation. Twice
+// the smoothing radius is only a search bound. Closing, edge cleanup and
+// the printable bed decide connectivity.
 std::vector<std::vector<size_t>> nearby_bases(Print& print, std::vector<PlacedRaft>& placed, const RaftGroups& groups, const Polygons& bed)
 {
     if (groups.size() < 2 || print.extruders().size() != 1 || (print.has_wipe_tower() && print.enable_timelapse_print()))
@@ -425,8 +425,8 @@ std::vector<std::vector<size_t>> nearby_bases(Print& print, std::vector<PlacedRa
                          [&](size_t i) {
                              return placed[i].parameters && merge_geometry_options(recipe.options, placed[i].object->config());
                          }) ||
-            !recipe.options.segmented || !std::isfinite(recipe.options.smoothing) || recipe.options.smoothing < 0. ||
-            recipe.options.smoothing > 20.)
+            (!recipe.options.segmented && recipe.options.smoothing == 0.) || !std::isfinite(recipe.options.smoothing) ||
+            recipe.options.smoothing < 0. || recipe.options.smoothing > 20.)
             continue;
         const auto& slicing = placed[id].object->slicing_parameters();
         for (size_t i = 0; i < slicing.raft_layers(); ++i) {
@@ -490,16 +490,20 @@ std::vector<std::vector<size_t>> nearby_bases(Print& print, std::vector<PlacedRa
         return false;
     };
     for (size_t i = 0; i < eligible.size(); ++i) {
-        const auto& a = recipes[eligible[i]];
+        const auto&   a   = recipes[eligible[i]];
+        const RaftUse use = a.options.segmented ? RaftUse::Segmented : RaftUse::Merge;
         for (size_t j = i + 1; j < eligible.size(); ++j) {
             if (print.canceled())
                 throw CanceledException();
             const auto& b = recipes[eligible[j]];
-            if (root(eligible[i]) == root(eligible[j]) || !same_value(a.options.smoothing, b.options.smoothing) ||
-                !same_value(a.options.chunk_size, b.options.chunk_size) || !same_value(a.options.chunk_gap, b.options.chunk_gap) ||
+            // A nearby group must not introduce cuts into an unsegmented group.
+            if (root(eligible[i]) == root(eligible[j]) || a.options.segmented != b.options.segmented ||
+                !same_value(a.options.smoothing, b.options.smoothing) ||
+                (a.options.segmented &&
+                 (!same_value(a.options.chunk_size, b.options.chunk_size) || !same_value(a.options.chunk_gap, b.options.chunk_gap))) ||
                 a.layers.size() != b.layers.size() || !close_enough(a, b) ||
                 !std::equal(a.layers.begin(), a.layers.end(), b.layers.begin(),
-                            [](const RaftSlice& x, const RaftSlice& y) { return same_recipe_settings(x, y, RaftUse::Segmented); }))
+                            [use](const RaftSlice& x, const RaftSlice& y) { return same_recipe_settings(x, y, use); }))
                 continue;
             parent[root(eligible[j])] = root(eligible[i]);
         }

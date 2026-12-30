@@ -5667,15 +5667,22 @@ void require_shared_base_band(const ExPolygons& base, double x, double y)
 }
 } // namespace
 
-TEST_CASE("Nearby raft bases merge before segmentation and survive edits and cache replay", "[SupportMaterial][Raft][Connect]")
+TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and cache replay", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
-    config.set("raft_segmented", true);
+    DynamicPrintConfig config    = nearby_raft_config();
+    const bool         segmented = GENERATE(false, true);
+    CAPTURE(segmented);
+    config.set("raft_segmented", segmented);
     config.set("raft_chunk_size", 40.);
     config.set("raft_base_wall_count", 2);
     Model model;
     add_geometry_test_cube(model, 18., Vec3d(29., 50., 0.));
-    add_geometry_test_cube(model, 18., Vec3d(71., 50., 0.));
+    ModelObject* neighbour = add_geometry_test_cube(model, 18., Vec3d(71., 50., 0.));
+    if (!segmented) {
+        // Inactive per-object cut parameters must not prevent smoothing together.
+        neighbour->config.set("raft_chunk_size", 24.);
+        neighbour->config.set("raft_chunk_gap", 1.5);
+    }
     Print print;
     process_raft_bed_test(print, model, config);
     const ExPolygons gap{clearance_rectangle(48.2, 30., 51.8, 70.)};
@@ -5684,12 +5691,14 @@ TEST_CASE("Nearby raft bases merge before segmentation and survive edits and cac
     const double     volume = all_raft_volume(print);
     const Point      left   = print.objects().front()->instances().front().shift;
     const Point      right  = print.objects().back()->instances().front().shift;
-    // Neither 38 mm base needs cuts on its own. The 80 mm merged base
-    // gets a single internal seam through the new material at X = 50.
+    // Neither 38 mm base needs cuts on its own. Only segmentation cuts
+    // the 80 mm merged base through the new material at X = 50.
     REQUIRE(raft_path_owners(print, 0) == 1);
     require_shared_base_band(base, 49., 50.);
     require_shared_base_band(base, 51., 50.);
-    REQUIRE(intersection_ex(base, seam).empty());
+    REQUIRE(intersection_ex(base, seam).empty() == segmented);
+    if (!segmented)
+        REQUIRE(base.size() == 1);
     for (size_t i : {1u, 2u})
         REQUIRE(intersection_ex(geometry_layer_material(print, i), gap).empty());
     require_shared_rafts_are_disjoint(print);
@@ -5712,7 +5721,6 @@ TEST_CASE("Nearby raft bases merge before segmentation and survive edits and cac
     loaded.process(nullptr, true);
     require_same_geometry_material(geometry_layer_material(loaded, 0), base);
     REQUIRE(all_raft_volume(loaded) == Approx(volume));
-    ModelObject* neighbour = model.objects.back();
     neighbour->instances.front()->set_offset(Vec3d(80., 50., 0.));
     neighbour->invalidate_bounding_box();
     process_raft_bed_test(print, model, config);
@@ -5955,7 +5963,7 @@ TEST_CASE("Unknown acceleration and incompatible settings retain the original sh
     }
 }
 
-TEST_CASE("A segmented overlapping group joins another group only if both opt in", "[SupportMaterial][Raft][Connect]")
+TEST_CASE("An overlapping group joins a nearby group only when their segmentation modes match", "[SupportMaterial][Raft][Connect]")
 {
     DynamicPrintConfig config = raft_bed_test_config();
     config.set("enable_support", GENERATE(false, true));
@@ -5978,7 +5986,7 @@ TEST_CASE("A segmented overlapping group joins another group only if both opt in
         set_segmented(right, b);
         set_segmented(other, c);
         process_raft_bed_test(print, model, config);
-        const bool joined = (a || b) && c;
+        const bool joined = (a || b) == c;
         REQUIRE(raft_path_owners(print, 0) == (joined ? 1 : 2));
         REQUIRE(intersection_ex(geometry_layer_material(print, 0), gap).empty() == !joined);
         REQUIRE(intersection_ex(geometry_layer_material(print, 1), gap).empty());
@@ -6002,9 +6010,11 @@ TEST_CASE("A segmented overlapping group joins another group only if both opt in
     slice(false, false, false);
 }
 
-TEST_CASE("Segmentation merges nearby rows independently and restores their original bases", "[SupportMaterial][Raft][Connect]")
+TEST_CASE("Smoothing merges nearby rows independently and restores their original bases", "[SupportMaterial][Raft][Connect]")
 {
     DynamicPrintConfig config = nearby_raft_config();
+    config.set("raft_segmented", GENERATE(false, true));
+    config.set("raft_smoothing", 0.);
     config.set("raft_chunk_size", 100.);
     Model model;
     // Horizontal gaps are 6 mm. Vertical gaps are 26 mm.
@@ -6015,7 +6025,7 @@ TEST_CASE("Segmentation merges nearby rows independently and restores their orig
     process_raft_bed_test(print, model, config);
     const ExPolygons original = geometry_layer_material(print, 0);
     REQUIRE(original.size() == 4);
-    config.set("raft_segmented", true);
+    config.set("raft_smoothing", 5.);
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
     REQUIRE(raft_path_owners(print, 0) == 2);
@@ -6026,7 +6036,7 @@ TEST_CASE("Segmentation merges nearby rows independently and restores their orig
     for (size_t i : {1u, 2u})
         REQUIRE(intersection_ex(geometry_layer_material(print, i), ExPolygons{clearance_rectangle(42., 0., 58., 100.)}).empty());
     require_shared_rafts_are_disjoint(print);
-    config.set("raft_segmented", false);
+    config.set("raft_smoothing", 0.);
     process_raft_bed_test(print, model, config);
     require_same_geometry_material(geometry_layer_material(print, 0), original);
 }
@@ -6122,7 +6132,7 @@ TEST_CASE("A close corner remains separate from a pair joined along parallel sid
 TEST_CASE("A neighbouring group cannot insert raft material into an occupied or excluded area", "[SupportMaterial][Raft][Connect]")
 {
     DynamicPrintConfig config = raft_bed_test_config();
-    config.set("raft_segmented", true);
+    config.set("raft_segmented", GENERATE(false, true));
     config.set("raft_chunk_size", 100.);
     config.set("raft_smoothing", 5.);
     config.set("raft_base_margin", 5.);
@@ -6234,7 +6244,11 @@ TEST_CASE("Ineligible neighbours retain independent raft plans without a fallbac
         config.set("enable_prime_tower", false);
     }
     SECTION("segmentation disabled on one side") { right->config.set("raft_segmented", false); }
-    SECTION("smoothing without segmentation") { config.set("raft_segmented", false); }
+    SECTION("smoothing without segmentation still requires matching acceleration")
+    {
+        config.set("raft_segmented", false);
+        right->config.set("default_acceleration", 3000.);
+    }
     SECTION("a second tool on the upper layers")
     {
         config.set("enable_prime_tower", false);
