@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:272e50199dd5233338602704e18e7e2ef5603b02758484cf81e67391826b4695",
-  "reason": "2026-12-25 核对筏层轮廓、首层墙开关与图形界面导入工艺的基准，保留打包分支的 CLI 配置。"
+  "source_fingerprint": "sha256:29381eb4b045253101305ed30e14f4e815b55a61ef25bca7dda89541a2dde352",
+  "reason": "2026-12-30 配置定义只更新筏层分块提示，沿用原有开关、平滑范围及工艺默认值。"
 }
 -->
 

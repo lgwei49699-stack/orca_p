@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:59abb9949cf6d30c90a0c83ec832d5371dc16ee3e131bfb9a86a7ed0b38dcc82",
-  "reason": "2026-12-25 合并筏层轮廓、外扩、分块和首层墙的中英文文案，保留发布分支界面与 CLI 翻译。"
+  "source_fingerprint": "sha256:10899b035e456e1ddb1f0f69b3131f5b7d03757c59a822b4c00ce49c975ec53d",
+  "reason": "2026-12-30 筏层分块的英文原文与简中提示改为描述平滑后连通的条件。已核对编译资源。"
 }
 -->
 

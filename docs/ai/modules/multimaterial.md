@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:e3923a4698d5931ef58f930d82a57accf13d42d7e601e3b6203f6d1ee35810e6",
-  "reason": "2026-12-25 共享筏层分块仍检查工具和擦料塔，不改变换料、擦料塔外框定位和耗材分配。"
+  "source_fingerprint": "sha256:e3a492abdde5ff6b45130cfdbb1224e00048ff755363e17598f76421d3acb028",
+  "reason": "2026-12-30 共享筏层的单工具检测和擦料塔限制保持不变。此次更新分块条件和提示，不涉及耗材分配。"
 }
 -->
 

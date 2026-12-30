@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "support",
-  "source_fingerprint": "sha256:6838c5a6160527edbdd023d824bb5558b98c9a8fbfd80975f329ba5499b722bd",
-  "reason": "2026-12-25 保留发布分支有机树在模型台阶上的净空校验，低悬挑直接落在筏顶时计入原始接触区。"
+  "source_fingerprint": "sha256:6785cdf18729bac2bcbd161c6ef16f0509a761391d8d68fcf438d0715d63ee00",
+  "reason": "2026-12-30 普通和树状支撑共用按阶段圆角外扩的模型轮廓。保留落脚截面与低悬挑来源，简化独立路径后再合并。复核平滑后的邻近分组、支撑避让和树状支撑的共享排布。"
 }
 -->
 
@@ -40,7 +40,7 @@ Cura V1 的普通支撑以 `raft_contact_top_z` 为起点排层。同步层高�
 
 有机支撑在 `InterfacePlacer::add_roof_unguarded` 将正好落在最后一层 Cura 筏顶的真实接触面另存到 `overhang_polygons`。树枝避让继续使用包含模型首层的完整区域。`generate_raft_contact` 传入的模型轮廓已经外扩，不得再当作低悬挑传入。用实际筏层数定位顶层，树状支撑排层表还可能包含气隙内的层。
 
-其他树状支撑由 `TreeSupport::generate_toolpaths` 取筏上首层的底面、顶面和主体区域。两条路径均与模型首层合并，调用 `make_cura_raft_outlines` 独立外扩、成形和裁剪。传统模式沿用原有的支撑柱与界面处理。
+其他树状支撑由 `TreeSupport::generate_toolpaths` 取筏上首层的底面、顶面和主体区域。两条路径均与模型首层合并，调用 `make_cura_raft_outlines` 独立外扩、成形和裁剪。Orca 风格在各阶段正外扩时修圆外角，支撑落脚区的收集方式不变。传统模式沿用原有的支撑柱与界面处理。
 
 开启支撑、样式、阈值、仅平台、首层扩展、界面层和 XY/Z 间隙分别控制区域与承托。一个 SupportLayer 可包含不同实际厚度的路径，不能把整层厚度套到每根支撑线。
 

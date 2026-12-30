@@ -16,11 +16,6 @@
 namespace Slic3r {
 namespace {
 
-// Clipper's round-join argument is an arc tolerance in scaled coordinates, not
-// a dimensionless miter limit. Use one micron, matching the path clip's margin;
-// the default value 3 would mean 0.000003 mm and produce excessive vertices.
-constexpr double RAFT_ARC_TOLERANCE_MM = 0.001;
-
 bool different(const ExPolygons& a, const ExPolygons& b) { return !diff_ex(a, b).empty() || !diff_ex(b, a).empty(); }
 
 Polygon cut_strip(const Vec2d& from, const Vec2d& to, double gap)
@@ -191,6 +186,15 @@ Polygons make_raft_outline(Polygons footprint, RaftOutlineType type, const Polyg
     return {Geometry::convex_hull(std::move(corners))};
 }
 
+ExPolygons smooth_raft_outline(const ExPolygons& areas, double smoothing, double cleanup_width)
+{
+    ExPolygons outline = union_ex(areas);
+    if (smoothing > 0.)
+        outline = closing_ex(outline, scale_(smoothing), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
+    // Thin-edge cleanup also applies at zero smoothing. Never round the cuts.
+    return opening_ex(outline, scale_(cleanup_width), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
+}
+
 RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
                                     const std::vector<double>&     phase_insets,
                                     const Polygons&                bed,
@@ -212,13 +216,7 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
     for (size_t i = 0; i < layers.size(); ++i) {
         if (cancel)
             cancel();
-        ExPolygons outline = union_ex(layers[i]);
-        if (options.smoothing > 0.)
-            outline = closing_ex(outline, scale_(options.smoothing), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
-        // Like the reference, opening remains active at smoothing=0 while the
-        // feature is enabled. Closing may fill small holes; opening cleans thin
-        // edges. Neither operation is applied after the cuts.
-        outline = opening_ex(outline, scale_(cleanup_width), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
+        ExPolygons outline = smooth_raft_outline(layers[i], options.smoothing, cleanup_width);
         if (phase_insets[i] > 0.)
             outline = offset_ex(outline, -scale_(phase_insets[i]));
         // Smoothing must never fill a printer exclusion, even if it fills a
@@ -227,7 +225,7 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
         const ExPolygons& uncut = result.uncut_layers.back();
         if (options.segmented && i == 0) {
             ExPolygons sections;
-            for (const ExPolygon& island : outline) {
+            for (const ExPolygon& island : uncut) {
                 if (cancel)
                     cancel();
                 ExPolygons part = chunk_island(island, options, result.layer_cuts[i], cancel);

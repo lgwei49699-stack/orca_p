@@ -12,6 +12,10 @@ namespace Slic3r {
 class ExtrusionPath;
 enum class RaftOutlineType;
 
+// Clipper takes a scaled arc tolerance for round joins. Passing the default
+// miter limit instead would produce sub-micron arcs with excessive vertices.
+inline constexpr double RAFT_ARC_TOLERANCE_MM = 0.001;
+
 // Apply to one object's expanded physical layer, before clipping to the bed
 // or cutting into sections. Never enclose several independent objects together.
 // When available, the unexpanded contact area lets a rectangular chamfer
@@ -43,6 +47,10 @@ struct RaftPathRegions
     ExPolygons wall_centerlines;
     size_t     omitted_regions = 0;
 };
+
+// Prepare the same uncut base for grouping and path planning. The caller
+// passes original areas each time, never previously smoothed outlines.
+ExPolygons smooth_raft_outline(const ExPolygons& areas, double smoothing, double cleanup_width);
 
 // Prepare each layer with its own outline, smoothing, inset and printable area.
 // Only the first physical layer classifies connected islands for segmentation.

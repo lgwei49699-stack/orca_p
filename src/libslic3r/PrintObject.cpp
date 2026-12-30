@@ -632,6 +632,28 @@ void PrintObject::detect_overhangs_for_lift()
     }
 }
 
+static void simplify_support_paths(PrintObject& object)
+{
+    Print&         print          = *object.print();
+    const bool     has_raft       = object.has_raft();
+    const Polygons raft_bed       = has_raft ? raft_printable_area(object) : Polygons{};
+    const float    raft_tolerance = scaled<float>(std::max(print.config().resolution.value, SUPPORT_RESOLUTION) + 0.002);
+    auto&          layers         = object.support_layers();
+    tbb::parallel_for(size_t(0), layers.size(), [&](size_t i) {
+        if (print.canceled())
+            throw CanceledException();
+        SupportLayer& layer = *layers[i];
+        // Never change the verified footprint of a plate-level merge.
+        if (layer.raft_merge_backup)
+            return;
+        // Simplification or fitted arcs must not move a clipped edge across the bed boundary or an exclusion.
+        if (has_raft && layer.print_z <= object.slicing_parameters().raft_contact_top_z + EPSILON &&
+            !diff(layer.support_fills.polygons_covered_by_width(raft_tolerance), raft_bed).empty())
+            return;
+        layer.simplify_support_extrusion_path();
+    });
+}
+
 void PrintObject::generate_support_material()
 {
     if (this->set_started(posSupportMaterial)) {
@@ -677,6 +699,14 @@ void PrintObject::generate_support_material()
             m_print->throw_if_canceled();
         }
         this->set_done(posSupportMaterial);
+    }
+
+    // A merge uses the actual extrusion footprint and saves the independent paths for replay.
+    // Simplify rounded raft paths before either operation so a re-slice sees the same geometry.
+    if (this->has_raft() && m_slicing_params.cura_raft_mode && m_config.raft_outline_type.value == RaftOutlineType::Model &&
+        this->set_started(posSimplifySupportPath)) {
+        simplify_support_paths(*this);
+        this->set_done(posSimplifySupportPath);
     }
 }
 
@@ -740,27 +770,7 @@ void PrintObject::simplify_extrusion_path()
     if (this->set_started(posSimplifySupportPath)) {
         m_print->set_status(75, L("Optimizing toolpath"));
         BOOST_LOG_TRIVIAL(debug) << "Simplify extrusion path of support in parallel - start";
-        const Polygons raft_bed       = this->has_raft() ? raft_printable_area(*this) : Polygons{};
-        const float    raft_tolerance = scaled<float>(std::max(m_print->config().resolution.value, SUPPORT_RESOLUTION) + 0.002);
-        tbb::parallel_for(tbb::blocked_range<size_t>(0, m_support_layers.size()),
-                          [this, &raft_bed, raft_tolerance](const tbb::blocked_range<size_t>& range) {
-                              for (size_t layer_idx = range.begin(); layer_idx < range.end(); ++layer_idx) {
-                                  m_print->throw_if_canceled();
-                                  const SupportLayer& layer = *m_support_layers[layer_idx];
-                                  // Shared raft paths were generated and clipped in plate
-                                  // coordinates. Keep their verified footprint unchanged.
-                                  if (layer.raft_merge_backup)
-                                      continue;
-                                  // Simplification / fitted arcs may move a clipped edge outside a
-                                  // curved bed or across an excluded-region corner. Keep these
-                                  // near-boundary raft layers in their original linear form.
-                                  if (this->has_raft() && layer.print_z <= m_slicing_params.raft_contact_top_z + EPSILON &&
-                                      !diff(layer.support_fills.polygons_covered_by_width(raft_tolerance), raft_bed).empty())
-                                      continue;
-                                  m_support_layers[layer_idx]->simplify_support_extrusion_path();
-                              }
-                          });
-        m_print->throw_if_canceled();
+        simplify_support_paths(*this);
         BOOST_LOG_TRIVIAL(debug) << "Simplify extrusion path of support in parallel - end";
         this->set_done(posSimplifySupportPath);
     }

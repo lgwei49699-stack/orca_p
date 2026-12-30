@@ -4310,7 +4310,7 @@ void PrintConfigDef::init_fff_params()
     def->tooltip  = L("Split large Cura-style rafts into sections before generating walls and infill. The first raft layer sets the "
                        "cut positions. Higher raft layers follow the same cuts within their own outlines. "
                        "A shared raft uses segmentation if any of its models enables it. "
-                       "Merge nearby segmented bases across clear gaps up to 30 mm before splitting. "
+                       "Nearby segmented bases are split together if their outlines connect after smoothing. "
                        "Cuts may cross model contact areas and leave marks on the model bottom. "
                        "Requires compatible rafts, one active filament and by-layer printing. Ordinary support paths are preserved.");
     def->mode = comAdvanced;

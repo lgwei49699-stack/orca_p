@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gcode-export",
-  "source_fingerprint": "sha256:781b8455542194100704096225c8dbf0b3a87e549a4c131eb7d47b56a1974dff",
-  "reason": "2026-12-25 核对首层墙与共享分块后的出料归属。保留底座间隙校验、擦料塔定位和重复坐标修复。"
+  "source_fingerprint": "sha256:1b297fa182de0fc08310eb853e50396c32534a74fa68ba060a1338645a6a7ccc",
+  "reason": "2026-12-30 复核共享出线与独立出线的归属，九组存档工程模型开始后的带 E 运动指令保持一致。"
 }
 -->
 

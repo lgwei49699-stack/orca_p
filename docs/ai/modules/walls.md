@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:c79842dbea820926ab7c7e3851ea4fa1746a0ce96d88a0eb66e3776a4d270f9e",
-  "reason": "2026-12-25 筏上第一模型层独立应用至少四圈墙与精准外墙开关。筏层本身沿用各阶段墙数。"
+  "source_fingerprint": "sha256:858efae9a3b409153931f1e410e79d38e702b7547cd94fdadcb88ce01eb6d937",
+  "reason": "2026-12-30 本轮只改分块前的基底分组和提示。各阶段墙数、模型首层墙优化及外墙算法保持不变。"
 }
 -->
 

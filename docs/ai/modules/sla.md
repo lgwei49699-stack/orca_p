@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:947d259d1d9c089583f1f0ed6882f709d35c650f8df3a8493dbe2369ab9d377c",
-  "reason": "2026-12-25 新增配置和排布判断限定于 FFF，未更改 SLA 支撑或底座。"
+  "source_fingerprint": "sha256:4a443bcb3f7968a564e872695682256fe2801bac238dfbd5739e86eff5198f56",
+  "reason": "2026-12-30 核对变化限于 FFF 的筏层规划和提示，SLA 底座、支撑及导出均未改动。"
 }
 -->
 

@@ -457,6 +457,10 @@ std::map<RaftPhase, ExPolygons> make_cura_raft_outlines(const PrintObject& objec
     const auto&                     slicing   = object.slicing_parameters();
     const auto                      type      = config.raft_outline_type.value;
     const auto                      footprint = union_ex(contacts);
+    // Round the model footprint before clipping and segmentation. Enclosing
+    // outlines still need the original mitered corners as their input.
+    const auto                      join_type  = type == RaftOutlineType::Model ? jtRound : DefaultJoinType;
+    const double                    join_limit = join_type == jtRound ? scale_(RAFT_ARC_TOLERANCE_MM) : DefaultMiterLimit;
     std::map<RaftPhase, ExPolygons> outlines;
     for (size_t i = 0; i < slicing.raft_layers(); ++i) {
         const RaftPhase phase = slicing.raft_phase(i);
@@ -465,7 +469,7 @@ std::map<RaftPhase, ExPolygons> make_cura_raft_outlines(const PrintObject& objec
         const double margin = phase == RaftPhase::Base      ? config.raft_base_margin.value :
                               phase == RaftPhase::Interface ? config.raft_interface_margin.value :
                                                               config.raft_surface_margin.value;
-        ExPolygons   areas  = margin > 0. ? offset_ex(footprint, scale_(margin)) : footprint;
+        ExPolygons   areas  = margin > 0. ? offset_ex(footprint, scale_(margin), join_type, join_limit) : footprint;
         if (type != RaftOutlineType::Model)
             areas = union_ex(make_raft_outline(to_polygons(areas), type, contacts));
         outlines.emplace(phase, clip_raft_areas_to_bed(areas, bed));

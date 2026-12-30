@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cli",
-  "source_fingerprint": "sha256:4c513ee8fab0efac6d8fffadc92269a9c2d4d0a2087b0774979ee0dd5d4d3af7",
-  "reason": "2026-12-28 擦料塔碰撞检查的轮廓参数显式限定为 Slic3r::Polygon，避免 Windows GDI 同名冲突。坐标变换与碰撞规则不变。"
+  "source_fingerprint": "sha256:2a6e9525b54b0b571ef042929e2c635d4e23f2790a8b08d916b6a881af674300",
+  "reason": "2026-12-30 复核 --raft-segmented 与平滑参数共用的规划逻辑，原位复切和自动排布入口保持不变。"
 }
 -->
 
@@ -20,7 +20,7 @@
 
 共享时 `--arrange-spacing 0` 使用各件的支撑预留，正值指定模型净距。兼容件之间无需额外筏层间隔。分盘成功后还需检查切片结果中的实际支撑冲突。 [分盘验证](../validation/2026-12-24-raft-arrange-sharing.md)
 
-`--raft-segmented 1` 与 GUI 的「筏层分块」共用切片逻辑。相交的兼容组内有一件启用即可分块。两个独立组均启用分块、分块前基底外沿净距不超过 30 mm 时，切片尝试先合并基底再统一分块。各层工艺须兼容，合并区域须可打印。中间层与顶层仅在各自轮廓内沿用实际切缝。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
+`--raft-segmented 1` 与 GUI 的「筏层分块」共用切片逻辑。相交的兼容组内有一件启用即可分块。两个独立组都开启分块时，按各自原始基底合在一起平滑，清理薄边并裁剪到可打印区域。只有仍然连通的轮廓才一起分块。各层工艺须兼容，合并区域须可打印。中间层与顶层仅在各自轮廓内沿用实际切缝。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 ## 多文件模型检查与修复
 
