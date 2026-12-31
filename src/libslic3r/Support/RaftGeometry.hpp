@@ -11,7 +11,7 @@ namespace Slic3r {
 
 // Internal A/B build policy shared by GUI, CLI and regression tests.
 // Natural overlap handling and base neck smoothing stay enabled in both builds.
-inline constexpr bool RAFT_JOIN_SEPARATE_ISLANDS = false;
+inline constexpr bool RAFT_JOIN_SEPARATE_ISLANDS = true;
 
 class ExtrusionPath;
 enum class RaftOutlineType;
