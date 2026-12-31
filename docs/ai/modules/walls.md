@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "walls",
-  "source_fingerprint": "sha256:fdb245106868da95422efc83a01774f5497932edf38fc6f8adc9c37b7a07beb2",
-  "reason": "2026-12-30 新增的共享基底沿用工艺墙数。未修改墙线算法或筏上模型首层参数。"
+  "source_fingerprint": "sha256:749123788c7d4beb7466b0b09efaa580b65eaffb7255fd4b65ec350a32d7c595",
+  "reason": "2026-12-31 会话开关仅影响筏层几何，墙线生成和筏上模型首层参数未变，开关分别复现两组参考运动指令。"
 }
 -->
 

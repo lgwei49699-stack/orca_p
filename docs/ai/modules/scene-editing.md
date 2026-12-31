@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "scene-editing",
-  "source_fingerprint": "sha256:d2d827569d2908eaab05cf388259f222438abb86b09337b9421391cd2ff3824c",
-  "reason": "2026-12-17 复核。Plater 只调整云工艺记录和比较值，模型选择、变换和编辑历史不变，原正文适用。"
+  "source_fingerprint": "sha256:436c998bdec0bdadc9c1fa724fa9569ea5f500facdfa33ec100b025ae619160d",
+  "reason": "2026-12-31 确认打开方式之后才释放原备份和清理只读标志，取消后原预览保留。校验普通打开、仅导入几何、静默和备份恢复分支。"
 }
 -->
 

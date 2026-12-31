@@ -186,11 +186,11 @@ Polygons make_raft_outline(Polygons footprint, RaftOutlineType type, const Polyg
     return {Geometry::convex_hull(std::move(corners))};
 }
 
-ExPolygons smooth_raft_outline(const ExPolygons& areas, double smoothing, double cleanup_width)
+ExPolygons smooth_raft_outline(const ExPolygons& areas, double smoothing, double cleanup_width, bool merge_nearby)
 {
     ExPolygons outline = union_ex(areas);
     if (smoothing > 0.) {
-        if (RAFT_JOIN_SEPARATE_ISLANDS || outline.size() < 2) {
+        if (merge_nearby || outline.size() < 2) {
             outline = closing_ex(outline, scale_(smoothing), jtRound, scale_(RAFT_ARC_TOLERANCE_MM));
         } else {
             // A single object or an overlapping base can still have disconnected
@@ -228,7 +228,7 @@ RaftGeometryPlan plan_raft_geometry(const std::vector<ExPolygons>& layers,
     for (size_t i = 0; i < layers.size(); ++i) {
         if (cancel)
             cancel();
-        ExPolygons outline = smooth_raft_outline(layers[i], options.smoothing, cleanup_width);
+        ExPolygons outline = smooth_raft_outline(layers[i], options.smoothing, cleanup_width, options.merge_nearby);
         if (phase_insets[i] > 0.)
             outline = offset_ex(outline, -scale_(phase_insets[i]));
         // Smoothing must never fill a printer exclusion, even if it fills a

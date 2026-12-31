@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "project-state",
-  "source_fingerprint": "sha256:73010e4265526e519388ac633a8a4d9907ac6f7e6376bbdac8da504a5d06f6b2",
-  "reason": "2026-12-17 复核。云工艺快照在会话内使用，未修改项目快照、工程保存及撤销恢复，原正文适用。"
+  "source_fingerprint": "sha256:d5d2934c65b1cb314ded87f1717a2eb067e76879da6a899cca7fa4e74d01bde3",
+  "reason": "2026-12-31 取消导入方式选择时保留原备份及只读状态，加载标志由作用域守卫恢复。开关及旧同名字段不进入新 3MF。"
 }
 -->
 
@@ -37,6 +37,10 @@ UndoRedo 记录模型与选择相关快照，ProjectDirtyStateManager 汇总模�
 共享3MF导出器遇到无效盘成员或缺失导出对象映射会明确失败，不再继续写损坏元数据。`[PlateReferences]` 验证拒绝错误引用时旧目标不被覆盖、临时包被清理；普通未切片工程及纯G-code盘仍可保存。GUI文件框、脏标记提示及重开仍按[交接清单](../validation/2026-10-19-cli-fixed-position-slicing.md)手测，不能用格式单测替代。
 
 ## 修改与验证
+
+`Plater::load_project` 在 `close_with_confirm` 的回调中完成文件与打开方式选择。任一步取消，均应保留原备份路径和只读预览。用户确认后才清理原状态，加载期间禁止切换主动合并。验证时从只读切片包开始，在第二个选择框取消，再次打开正常工程。
+
+筏层主动合并只在当前 GUI 会话或单次 CLI 命令内生效。保存工程不会将开关写入 `Metadata/project_settings.config`。直接预览内嵌 G-code 时显示保存时的路径，重新切片才会应用当前运行时设置。[隐藏调试窗口与复切验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 改保存逻辑需测试另存为、覆盖保存、关闭取消、崩溃恢复、中文盘名和重开一致性。检查文件实际路径和 ZIP 内容，通知文字不是持久化证据。
 

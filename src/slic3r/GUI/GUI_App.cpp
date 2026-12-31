@@ -6379,6 +6379,18 @@ ObjectList* GUI_App::obj_list() { return sidebar().obj_list(); }
 
 ObjectLayers* GUI_App::obj_layers() { return sidebar().obj_layers(); }
 
+void GUI_App::set_raft_merge_nearby(bool enabled)
+{
+    if (enabled == m_raft_merge_nearby || !plater_ || !plater_->can_change_raft_merge_mode())
+        return;
+
+    m_raft_merge_nearby = enabled;
+    // Block exports on every plate. The regular apply path refreshes the active
+    // preview now and updates other prints when their plates are selected.
+    plater_->get_partplate_list().invalid_all_slice_result();
+    plater_->update(false, true);
+}
+
 Plater* GUI_App::plater() { return plater_; }
 
 const Plater* GUI_App::plater() const { return plater_; }

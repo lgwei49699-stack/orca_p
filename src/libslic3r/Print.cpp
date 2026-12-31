@@ -415,6 +415,19 @@ void Print::set_model_detail_path_optimization(bool enabled)
     m_model_detail_path_optimization = enabled;
 }
 
+PrintBase::ApplyStatus Print::set_raft_merge_nearby(bool enabled)
+{
+    std::scoped_lock<std::mutex> lock(this->state_mutex());
+    if (m_raft_merge_nearby == enabled)
+        return APPLY_STATUS_UNCHANGED;
+
+    // Cancel an active plate pass before publishing the new mode. The next process()
+    // restores the original object-local rafts, so their support paths stay reusable.
+    const bool invalidated = this->invalidate_steps({psWipeTower, psSkirtBrim, psGCodeExport});
+    m_raft_merge_nearby    = enabled;
+    return invalidated ? APPLY_STATUS_INVALIDATED : APPLY_STATUS_CHANGED;
+}
+
 bool Print::invalidate_step(PrintStep step)
 {
 	bool invalidated = Inherited::invalidate_step(step);
@@ -2266,9 +2279,12 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
         }
     }
 
+    // Cover even the first merge with the plate milestone so a mode change can cancel it.
+    // Object-local paths were restored above, even when tool ordering is already cached.
+    const bool plan_tools = this->set_started(psWipeTower);
     merge_overlapping_rafts(*this);
 
-    if (this->set_started(psWipeTower)) {
+    if (plan_tools) {
         m_wipe_tower_data.clear();
         m_tool_ordering.clear();
         if (this->has_wipe_tower()) {

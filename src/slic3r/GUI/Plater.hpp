@@ -634,6 +634,7 @@ public:
     void update_print_error_info(int code, std::string msg, std::string extra);
 
     bool is_export_gcode_scheduled() const;
+    bool can_change_raft_merge_mode() const;
 
     const Selection& get_selection() const;
     int get_selected_object_idx();

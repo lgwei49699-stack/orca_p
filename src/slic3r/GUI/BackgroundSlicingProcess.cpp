@@ -25,6 +25,7 @@
 #include "libslic3r/libslic3r.h"
 #include "slic3r/Utils/GFDConfig.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <stdexcept>
 #include <cctype>
@@ -702,9 +703,17 @@ Print::ApplyStatus BackgroundSlicingProcess::apply(const Model &model, const Dyn
     if (should_smooth_m73_progress(new_config)) {
         new_config.option<ConfigOptionInt>("smooth_m73_progress", true)->value = 1;
     }
-	Print::ApplyStatus invalidated = m_print->apply(model, new_config);
+    Print::ApplyStatus invalidated = m_print->apply(model, new_config);
+    // Apply the session policy to each editable plate, including newly created ones.
+    // A mode-only change must reach the same preview invalidation path as a config change.
+    if (m_print == m_fff_print) {
+        auto& app    = GUI::wxGetApp();
+        auto* plater = app.plater();
+        if (app.is_editor() && plater && !plater->only_gcode_mode() && !plater->using_exported_file())
+            invalidated = std::max(invalidated, m_fff_print->set_raft_merge_nearby(app.raft_merge_nearby()));
+    }
 
-	// Orca: prevent resetting under gcode viewer mode
+    // Orca: prevent resetting under gcode viewer mode
     if (invalidated != PrintBase::APPLY_STATUS_UNCHANGED) {
         const auto plater = GUI::wxGetApp().mainframe->m_plater;
         if (plater && plater->only_gcode_mode()) {

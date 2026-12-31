@@ -976,6 +976,10 @@ public:
     // GUI callers never enable it. Change only before processing, like apply().
     void set_model_detail_path_optimization(bool enabled);
     bool model_detail_path_optimization() const { return m_model_detail_path_optimization; }
+    // Per-print diagnostic switch. Never stored in presets or project configuration.
+    ApplyStatus set_raft_merge_nearby(bool enabled);
+    bool        raft_merge_nearby() const { return m_raft_merge_nearby; }
+
     //BBS: export gcode from previous gcode file from 3mf
     void set_gcode_file_ready();
     void set_gcode_file_invalidated();
@@ -1056,6 +1060,7 @@ private:
 
     PrintConfig                             m_config;
     bool                                    m_model_detail_path_optimization = false;
+    bool                                    m_raft_merge_nearby              = false;
     PrintObjectConfig                       m_default_object_config;
     PrintRegionConfig                       m_default_region_config;
     PrintObjectPtrs                         m_objects;

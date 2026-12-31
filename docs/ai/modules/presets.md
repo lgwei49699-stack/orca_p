@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "presets",
-  "source_fingerprint": "sha256:d2272da7b4b02959a8b3b60db6e48711c5764b76f81129a8faf1027f20f1c3f5",
-  "reason": "2026-12-30 仅更新筏层轮廓平滑提示，选项名称、范围、单位和默认值均不变。"
+  "source_fingerprint": "sha256:5085735b90319d00eafbd394254e2be8ac8282ed17930c81e340db1548dcafae",
+  "reason": "2026-12-31 只为筏层主动合并声明显式布尔值规则，参数限 CLIMiscConfigDef。忽略旧项目中的同名字段。单个浮点数解析失败时保留原值，默认工艺不变。"
 }
 -->
 
@@ -37,6 +37,8 @@
 
 ## 配置与约束
 
+读取单个浮点参数时，`ConfigOptionFloat::deserialize` 先解析到临时变量，成功后再写入。读取失败会保留原值，严格模式依旧抛出 `BadOptionValueException`。
+
 工艺预设的 `raft_outline_type` 属于对象配置，取值为 `model、cura、rectangle`。旧预设缺少该键时使用 model。传统筏层保留该设置但不参与其几何生成。
 
 `model_inspection_mode` 是 CLI 配置定义中的字符串选项，默认 `full`，仅独立模型检查入口允许 `basic/full`；它不加入机型/耗材/工艺预设、不改变打印参数或 GUI 参数面板。用途见[模型修复](model-repair.md)的 App 基础检查模式。
@@ -60,6 +62,8 @@ Config 的反序列化与兼容替换规则决定未知／旧值如何处理；�
 PresetUpdater 在重载前经 check_and_save_current_preset_changes 处理未保存修改，用户取消后不继续重载。AppConfig::save 要求主线程并先写带 PID 的临时文件。缺父项、循环或坏 JSON 的隔离范围要回到实际加载入口；[向导](guide.md) 的单项跳过能力不能推断为所有加载路径共有。
 
 ## 修改与验证
+
+筏层主动合并仅注册到 `CLIMiscConfigDef`，没有对应的 FFF 工艺键或对象覆盖。载入早期试验工艺或工程时，`PrintConfigDef::handle_legacy` 丢弃同名字段，不能用 JSON 启用。[隐藏调试窗口与复切验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 `raft_object_first_layer_wall_optimization` 属于 FFF 工艺的对象布尔项，注册于 `PrintObjectConfig` 和工艺预设列表。缺少该键且无上级覆盖时默认开启。关闭后沿用原墙层数、精准外墙和单层墙配置。 见[筏上首层墙验证](../validation/2026-12-24-raft-object-walls.md)。
 

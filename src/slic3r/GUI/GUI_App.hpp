@@ -223,6 +223,7 @@ private:
     bool     m_app_conf_exists{false};
     EAppMode m_app_mode{EAppMode::Editor};
     bool     m_is_recreating_gui{false};
+    bool     m_raft_merge_nearby{false}; // Session diagnostic, never loaded from or saved to AppConfig.
 #ifdef __linux__
     bool m_opengl_initialized{false};
 #endif
@@ -329,6 +330,8 @@ public:
     NetworkAgent*          getAgent() { return m_agent; }
     bool                   is_editor() const { return m_app_mode == EAppMode::Editor; }
     bool                   is_gcode_viewer() const { return m_app_mode == EAppMode::GCodeViewer; }
+    bool                   raft_merge_nearby() const { return m_raft_merge_nearby; }
+    void                   set_raft_merge_nearby(bool enabled);
     bool                   is_recreating_gui() const { return m_is_recreating_gui; }
     std::string            logo_name() const { return is_editor() ? "OrcaSlicer" : "OrcaSlicer-gcodeviewer"; }
 

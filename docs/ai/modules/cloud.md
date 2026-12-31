@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "cloud",
-  "source_fingerprint": "sha256:ecf13c5a9d9194015b9148c2fa9363dff7fc89078ed1cf2e20423adf43768e9b",
-  "reason": "2026-12-17 复核。核对新建、替换、另存工艺和云端保存成功后的配置基准，补充缺失目标的回退规则。 2026-12-24 Tab.cpp 新增筏层参数行，未修改云工艺保存与同步逻辑。"
+  "source_fingerprint": "sha256:d55f66c27873acb0d4e1a3a32b8b5b5fdddb693d72702b59b7725807cc7c65cb",
+  "reason": "2026-12-31 复核 GUI_App 和 Plater 调试入口，导出和上传期间拒绝切换，未改变交付流程、账号或网络请求。"
 }
 -->
 

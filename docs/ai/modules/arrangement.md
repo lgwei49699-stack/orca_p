@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "arrangement",
-  "source_fingerprint": "sha256:d21fb434ee9d2c2ab9f01e512a801ad26649cfbb2f64a4cc69633c27ed7578fc",
-  "reason": "2026-12-30 自动摆放及共享预留不变。邻近整片合并在摆位确定后执行，排布回归通过。"
+  "source_fingerprint": "sha256:9bb306ff1ba5bc5b8a2d9e7072503bc435dc7c4f25c7cdfef59bfd3052fa5f93",
+  "reason": "2026-12-31 主动合并在固定摆位后执行。排盘共享预留和间距算法不读取此运行时开关。"
 }
 -->
 

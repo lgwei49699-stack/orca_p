@@ -13214,31 +13214,43 @@ void Plater::load_project(wxString const& filename2, wxString const& originfile)
 {
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << "filename is: " << filename2 << "and originfile is: " << originfile;
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__;
+    if (m_loading_project) {
+        BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": another project is already loading";
+        return;
+    }
+
     auto filename = filename2;
-    auto check    = [&filename, this](bool yes_or_no) {
+    auto strategy = LoadStrategy::LoadModel | LoadStrategy::LoadConfig;
+    auto check    = [this, &filename, &originfile, &strategy](bool yes_or_no) {
         if (!yes_or_no && !wxGetApp().check_and_save_current_preset_changes(_L("Load project"), _L("Some presets are modified.")))
             return false;
         if (filename.empty()) {
             // Ask user for a project file name.
             wxGetApp().load_project(this, filename);
         }
-        return !filename.empty();
+        if (filename.empty())
+            return false;
+
+        // Finish both prompts before close_with_confirm releases the current project's backup.
+        if (originfile == "-") {
+            switch (determine_load_type(filename.ToStdString())) {
+            case LoadType::OpenProject: break;
+            case LoadType::LoadGeometry: strategy = LoadStrategy::LoadModel; break;
+            default: return false;
+            }
+        } else if (originfile == "<silence>") {
+            strategy = strategy | LoadStrategy::Silence;
+        } else if (originfile != "<loadall>") {
+            strategy = strategy | LoadStrategy::Restore;
+        }
+        return true;
     };
 
-    // BSS: save project, force close
-    int result;
-    if ((result = close_with_confirm(check)) == wxID_CANCEL) {
+    if (close_with_confirm(check) == wxID_CANCEL)
         return;
-    }
 
-    // BBS
-    if (m_loading_project) {
-        // some error cases happens
-        // return directly
-        BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << boost::format(": current loading other project, return directly");
-        return;
-    } else
-        m_loading_project = true;
+    m_loading_project = true;
+    ScopeGuard loading_guard([this] { m_loading_project = false; });
 
     m_only_gcode    = false;
     m_exported_file = false;
@@ -13253,20 +13265,6 @@ void Plater::load_project(wxString const& filename2, wxString const& originfile)
 
     auto path = into_path(filename);
 
-    auto strategy = LoadStrategy::LoadModel | LoadStrategy::LoadConfig;
-    if (originfile == "<silence>") {
-        strategy = strategy | LoadStrategy::Silence;
-    } else if (originfile == "<loadall>") {
-        // Do nothing
-    } else if (originfile != "-") {
-        strategy = strategy | LoadStrategy::Restore;
-    } else {
-        switch (determine_load_type(filename.ToStdString())) {
-        case LoadType::OpenProject: break; // Do nothing
-        case LoadType::LoadGeometry:; strategy = LoadStrategy::LoadModel; break;
-        default: return; // User cancelled
-        }
-    }
     bool load_restore = strategy & LoadStrategy::Restore;
 
     // Take the Undo / Redo snapshot.
@@ -13327,7 +13325,6 @@ void Plater::load_project(wxString const& filename2, wxString const& originfile)
     wxGetApp().params_panel()->switch_to_object_if_has_object_configs();
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << __LINE__ << " load project done";
-    m_loading_project = false;
 }
 
 // BBS: save logic
@@ -19161,6 +19158,12 @@ wxString Plater::get_export_gcode_filename(const wxString& extension, bool only_
 void Plater::set_project_filename(const wxString& filename) { p->set_project_filename(filename); }
 
 bool Plater::is_export_gcode_scheduled() const { return p->background_process.is_export_scheduled(); }
+
+bool Plater::can_change_raft_merge_mode() const
+{
+    return !m_loading_project && !m_only_gcode && !m_exported_file && !p->m_is_slicing && !p->background_process.running() &&
+           !p->background_process.is_export_scheduled() && !p->background_process.is_upload_scheduled() && p->m_worker.is_idle();
+}
 
 const Selection& Plater::get_selection() const { return p->get_selection(); }
 

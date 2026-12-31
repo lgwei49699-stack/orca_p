@@ -5669,9 +5669,10 @@ void require_shared_base_band(const ExPolygons& base, double x, double y)
 
 TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and cache replay", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config    = nearby_raft_config();
-    const bool         segmented = GENERATE(false, true);
-    CAPTURE(segmented);
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    const bool         segmented    = GENERATE(false, true);
+    CAPTURE(merge_nearby, segmented);
     config.set("raft_segmented", segmented);
     config.set("raft_chunk_size", 40.);
     config.set("raft_base_wall_count", 2);
@@ -5684,6 +5685,7 @@ TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and ca
         neighbour->config.set("raft_chunk_gap", 1.5);
     }
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons gap{clearance_rectangle(48.2, 30., 51.8, 70.)};
     const ExPolygons seam{clearance_rectangle(49.9, 30., 50.1, 70.)};
@@ -5693,7 +5695,7 @@ TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and ca
     const Point      right  = print.objects().back()->instances().front().shift;
     // Neither 38 mm base needs cuts on its own. Only segmentation cuts
     // the 80 mm merged base through the new material at X = 50.
-    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+    if (merge_nearby) {
         REQUIRE(raft_path_owners(print, 0) == 1);
         require_shared_base_band(base, 49., 50.);
         require_shared_base_band(base, 51., 50.);
@@ -5726,16 +5728,39 @@ TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and ca
 
     const RaftMergeTemporaryPath cache;
     REQUIRE(print.export_cached_data(cache.path.string()) == 0);
-    Print loaded;
-    loaded.apply(model, config);
-    REQUIRE(loaded.validate().string.empty());
-    loaded.set_status_silent();
-    REQUIRE(loaded.load_cached_data(cache.path.string()) == 0);
-    REQUIRE(intersection_ex(geometry_layer_material(loaded, 0), gap).empty());
-    loaded.process(nullptr, true);
-    require_same_geometry_material(geometry_layer_material(loaded, 0), base);
-    require_same_geometry_material(geometry_layer_material(loaded, 2), surface);
-    REQUIRE(all_raft_volume(loaded) == Approx(volume));
+    // Cached paths are object-local. A fresh print must use its own runtime switch
+    // even if the cache was exported with the opposite setting.
+    for (bool replay_merge : {false, true}) {
+        CAPTURE(replay_merge);
+        Print loaded;
+        REQUIRE_FALSE(loaded.raft_merge_nearby());
+        if (replay_merge)
+            REQUIRE(loaded.set_raft_merge_nearby(true) == PrintBase::APPLY_STATUS_CHANGED);
+        loaded.apply(model, config);
+        REQUIRE(loaded.validate().string.empty());
+        loaded.set_status_silent();
+        REQUIRE(loaded.load_cached_data(cache.path.string()) == 0);
+        REQUIRE(loaded.raft_merge_nearby() == replay_merge);
+        REQUIRE(intersection_ex(geometry_layer_material(loaded, 0), gap).empty());
+        loaded.process(nullptr, true);
+        REQUIRE(raft_path_owners(loaded, 0) == (replay_merge ? 1 : 2));
+        for (size_t i = 0; i < 3; ++i) {
+            CAPTURE(i);
+            const auto material = geometry_layer_material(loaded, i);
+            if (replay_merge) {
+                require_shared_base_band(material, segmented ? 49. : 50., 50.);
+                if (segmented || i == 0)
+                    REQUIRE(intersection_ex(material, seam).empty() == segmented);
+            } else
+                REQUIRE(intersection_ex(material, gap).empty());
+        }
+        if (replay_merge == merge_nearby) {
+            require_same_geometry_material(geometry_layer_material(loaded, 0), base);
+            require_same_geometry_material(geometry_layer_material(loaded, 2), surface);
+            REQUIRE(all_raft_volume(loaded) == Approx(volume));
+        }
+        require_shared_rafts_are_disjoint(loaded);
+    }
     neighbour->instances.front()->set_offset(Vec3d(80., 50., 0.));
     neighbour->invalidate_bounding_box();
     process_raft_bed_test(print, model, config);
@@ -5755,7 +5780,9 @@ TEST_CASE("Nearby raft bases merge with or without cuts and survive edits and ca
 
 TEST_CASE("Shared rafts follow the clipped base with each phase margin before cuts", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", false);
     config.set("raft_smoothing", 6.);
     config.set("raft_interface_margin", 6.);
@@ -5767,7 +5794,8 @@ TEST_CASE("Shared rafts follow the clipped base with each phase margin before cu
     ModelObject*     right = add_geometry_test_cube(model, 18., Vec3d(71., 50., 0.));
     const ExPolygons gap{clearance_rectangle(49., 30., 51., 70.)};
     Print            print;
-    if (!RAFT_JOIN_SEPARATE_ISLANDS) {
+    print.set_raft_merge_nearby(merge_nearby);
+    if (!merge_nearby) {
         // Overlap by 4 mm at the base, with 4 and 8 mm gaps above.
         right->instances.front()->set_offset(Vec3d(63., 50., 0.));
         right->invalidate_bounding_box();
@@ -5862,7 +5890,9 @@ TEST_CASE("Nearby raft bases join only where smoothing closes the gap or the edg
     const double gap       = GENERATE(0., 4., 9.9, 10., 10.01, 12., 29.9, 30., 30.01);
     const double smoothing = GENERATE(0., 5.);
     CAPTURE(gap, smoothing);
-    DynamicPrintConfig config = nearby_raft_config();
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", true);
     config.set("raft_smoothing", smoothing);
     config.set("raft_chunk_size", 100.);
@@ -5875,11 +5905,12 @@ TEST_CASE("Nearby raft bases join only where smoothing closes the gap or the edg
     for (double x : {18., 52. + gap})
         add_geometry_test_cube(model, 14., Vec3d(x, 50., 0.));
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const double     center = 35. + gap / 2.;
     const ExPolygons strip{clearance_rectangle(center - 0.1, 32., center + 0.1, 68.)};
     const ExPolygons base   = geometry_layer_material(print, 0);
-    const bool       joined = gap == 0. || (RAFT_JOIN_SEPARATE_ISLANDS && gap <= 2. * smoothing);
+    const bool       joined = gap == 0. || (merge_nearby && gap <= 2. * smoothing);
     REQUIRE(raft_path_owners(print, 0) == (joined ? 1 : 2));
     REQUIRE(intersection_ex(base, strip).empty() == !joined);
     REQUIRE(base.size() == (joined ? 1 : 2));
@@ -5900,34 +5931,137 @@ TEST_CASE("Nearby raft bases join only where smoothing closes the gap or the edg
     require_shared_rafts_are_disjoint(print);
 }
 
-TEST_CASE("Close upper raft footprints are smoothed together before segmentation", "[SupportMaterial][Raft][Connect]")
+TEST_CASE("Nearby raft merging accepts a CLI switch but no process setting", "[SupportMaterial][Raft][Connect]")
+{
+    REQUIRE_FALSE(print_config_def.has("raft_merge_nearby"));
+    REQUIRE(cli_misc_config_def.has("raft_merge_nearby"));
+    REQUIRE_FALSE(cli_misc_config_def.get("raft_merge_nearby")->default_value->getBool());
+    const bool enabled = GENERATE(false, true);
+    CAPTURE(enabled);
+    DynamicPrintAndCLIConfig cli;
+    t_config_option_keys     inputs;
+    const char*              argv[] = {"orca", "--raft-merge-nearby", enabled ? "1" : "0"};
+    REQUIRE(cli.read_cli(3, argv, &inputs));
+    REQUIRE(inputs.empty());
+    REQUIRE(cli.opt_bool("raft_merge_nearby") == enabled);
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    config.apply(cli, true);
+    REQUIRE_FALSE(config.has("raft_merge_nearby"));
+    // Older diagnostic projects may still contain an enabled value.
+    config.set_deserialize_strict("raft_merge_nearby", "1");
+    REQUIRE_FALSE(config.has("raft_merge_nearby"));
+}
+
+TEST_CASE("Toggling nearby merge on one print restores separate footprints on every raft layer", "[SupportMaterial][Raft][Connect]")
 {
     DynamicPrintConfig config = raft_bed_test_config();
-    config.set("raft_segmented", true);
+    config.set("raft_segmented", GENERATE(false, true));
     config.set("raft_chunk_size", 100.);
     config.set("raft_smoothing", 5.);
-    Model model;
+    config.set("machine_start_gcode", std::string("G90\nM83\nG92 E0"));
+    config.set("use_relative_e_distances", true);
+    config.set("enable_arc_fitting", false);
+    // G-code export serializes the enum vectors in the full test config.
+    for (const std::string& key : config.keys()) {
+        auto*       option     = dynamic_cast<ConfigOptionEnumsGeneric*>(config.option(key));
+        const auto* definition = print_config_def.get(key);
+        if (option && !option->keys_map && definition)
+            option->keys_map = definition->enum_keys_map;
+    }
+    struct ResourceGuard
+    {
+        std::string previous = resources_dir();
+        ~ResourceGuard() { set_resources_dir(previous); }
+    } resources;
+    set_resources_dir((boost::filesystem::path(TEST_DATA_DIR).parent_path().parent_path() / "resources").string());
+    const RaftMergeTemporaryPath temp;
+    REQUIRE(boost::filesystem::create_directory(temp.path));
+    const std::string output = (temp.path / "toggle.gcode").string();
+    Model             model;
     // Base, interface and surface have gaps of 4, 5 and 6 mm respectively.
     for (double x : {38., 62.})
         add_geometry_test_cube(model, 14., Vec3d(x, 50., 0.));
     Print print;
-    process_raft_bed_test(print, model, config);
-    for (size_t i = 0; i < 3; ++i) {
-        CAPTURE(i);
-        if (RAFT_JOIN_SEPARATE_ISLANDS) {
-            REQUIRE(raft_path_owners(print, i) == 1);
-            require_shared_base_band(geometry_layer_material(print, i), 50., 50.);
-        } else {
-            REQUIRE(raft_path_owners(print, i) == 2);
-            REQUIRE(intersection_ex(geometry_layer_material(print, i), ExPolygons{clearance_rectangle(49., 30., 51., 70.)}).empty());
+    REQUIRE_FALSE(print.raft_merge_nearby());
+    const auto check = [&](bool merge_nearby) {
+        CAPTURE(merge_nearby);
+        REQUIRE(print.raft_merge_nearby() == merge_nearby);
+        REQUIRE_FALSE(print.full_print_config().has("raft_merge_nearby"));
+        REQUIRE(print.set_raft_merge_nearby(merge_nearby) == PrintBase::APPLY_STATUS_UNCHANGED);
+        REQUIRE(print.is_step_done(psWipeTower));
+        REQUIRE(print.is_step_done(psSkirtBrim));
+        for (size_t i = 0; i < 3; ++i) {
+            CAPTURE(i);
+            if (merge_nearby) {
+                REQUIRE(raft_path_owners(print, i) == 1);
+                require_shared_base_band(geometry_layer_material(print, i), 50., 50.);
+            } else {
+                REQUIRE(raft_path_owners(print, i) == 2);
+                REQUIRE(intersection_ex(geometry_layer_material(print, i), ExPolygons{clearance_rectangle(49., 30., 51., 70.)}).empty());
+            }
         }
+        require_shared_rafts_are_disjoint(print);
+    };
+
+    const auto export_raft = [&](bool merge_nearby) {
+        GCodeProcessorResult result;
+        print.export_gcode(output, &result, nullptr);
+        REQUIRE(print.is_step_done(psGCodeExport));
+        // Leave the old file in place. Read the on-disk toolpaths to catch a stale export cache hit.
+        std::array<double, 3> lengths{};
+        std::array<bool, 3>   crosses_gap{};
+        const auto&           layers = print.objects().front()->support_layers();
+        REQUIRE(layers.size() >= lengths.size());
+        GCodeReader reader;
+        reader.apply_config(config);
+        const bool parsed = reader.parse_file(output, [&](GCodeReader& r, const GCodeReader::GCodeLine& line) {
+            if (!line.extruding(r) || line.dist_XY(r) <= 0.f)
+                return;
+            for (size_t i = 0; i < lengths.size(); ++i) {
+                if (std::abs(double(line.new_Z(r)) - layers[i]->print_z) > 0.0005)
+                    continue;
+                lengths[i] += line.dist_XY(r);
+                if (std::min(r.x(), line.new_X(r)) < 50.5f && std::max(r.x(), line.new_X(r)) > 49.5f)
+                    crosses_gap[i] = true;
+            }
+        });
+        REQUIRE(parsed);
+        for (size_t i = 0; i < lengths.size(); ++i) {
+            CAPTURE(i, merge_nearby);
+            REQUIRE(lengths[i] > 0.);
+            REQUIRE(crosses_gap[i] == merge_nearby);
+        }
+        return lengths;
+    };
+
+    process_raft_bed_test(print, model, config);
+    check(false);
+    const auto                      original_lengths = export_raft(false);
+    const std::array<ExPolygons, 3> original{geometry_layer_material(print, 0), geometry_layer_material(print, 1),
+                                             geometry_layer_material(print, 2)};
+    for (bool enabled : {true, false}) {
+        CAPTURE(enabled);
+        REQUIRE(print.set_raft_merge_nearby(enabled) == PrintBase::APPLY_STATUS_INVALIDATED);
+        REQUIRE_FALSE(print.is_step_done(psWipeTower));
+        REQUIRE_FALSE(print.is_step_done(psSkirtBrim));
+        REQUIRE_FALSE(print.is_step_done(psGCodeExport));
+        REQUIRE(boost::filesystem::exists(output));
+        print.process();
+        check(enabled);
+        const auto lengths = export_raft(enabled);
+        if (!enabled)
+            for (size_t i = 0; i < lengths.size(); ++i)
+                REQUIRE(lengths[i] == Approx(original_lengths[i]));
     }
-    require_shared_rafts_are_disjoint(print);
+    for (size_t i = 0; i < original.size(); ++i)
+        require_same_geometry_material(geometry_layer_material(print, i), original[i]);
 }
 
 TEST_CASE("Diagonal 40 mm cubes keep their own radial cuts without tips in the inter-object gap", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set_key_value("printable_area", new ConfigOptionPoints({{0., 0.}, {180., 0.}, {180., 180.}, {0., 180.}}));
     config.set("raft_segmented", true);
     config.set("raft_chunk_size", 40.);
@@ -5946,6 +6080,7 @@ TEST_CASE("Diagonal 40 mm cubes keep their own radial cuts without tips in the i
     for (const Vec3d& center : centers)
         add_geometry_test_cube(model, 40., center);
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons gap{clearance_rectangle(85., 0., 104., 180.)};
     for (size_t i = 0; i < 5; ++i) {
@@ -5966,7 +6101,9 @@ TEST_CASE("Diagonal 40 mm cubes keep their own radial cuts without tips in the i
 
 TEST_CASE("Two overlapping groups share the same outline below the cutting threshold", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", true);
     config.set("raft_chunk_size", 100.);
     config.set("enable_support", true);
@@ -5974,9 +6111,10 @@ TEST_CASE("Two overlapping groups share the same outline below the cutting thres
     for (double x : {21., 32., 68., 79.})
         add_geometry_test_cube(model, 8., Vec3d(x, 50., 0.));
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
-    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+    if (merge_nearby) {
         REQUIRE(raft_path_owners(print, 0) == 1);
         REQUIRE(base.size() == 1);
         require_shared_base_band(base, 50., 50.);
@@ -5999,7 +6137,9 @@ TEST_CASE("Two overlapping groups share the same outline below the cutting thres
 
 TEST_CASE("A chain of nearby bases propagates one real cut through the middle object's upper layers", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = raft_bed_test_config();
+    DynamicPrintConfig config       = raft_bed_test_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", true);
     config.set("raft_base_margin", 7.);
     config.set("raft_smoothing", 5.);
@@ -6010,12 +6150,13 @@ TEST_CASE("A chain of nearby bases propagates one real cut through the middle ob
     for (double x : {17., 50., 83.})
         add_geometry_test_cube(model, 14., Vec3d(x, 50., 0.));
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons seam{clearance_rectangle(49.9, 44., 50.1, 56.)};
     const ExPolygons side{clearance_rectangle(45., 44., 48., 56.)};
     for (size_t i = 0; i < 5; ++i) {
         CAPTURE(i);
-        if (!RAFT_JOIN_SEPARATE_ISLANDS) {
+        if (!merge_nearby) {
             REQUIRE(raft_path_owners(print, i) == 3);
             const auto separate = geometry_layer_material(print, i);
             REQUIRE_FALSE(intersection_ex(separate, seam).empty());
@@ -6115,7 +6256,9 @@ TEST_CASE("Unknown acceleration and incompatible settings retain the original sh
 
 TEST_CASE("An overlapping group joins a nearby group only when their segmentation modes match", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = raft_bed_test_config();
+    DynamicPrintConfig config       = raft_bed_test_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("enable_support", GENERATE(false, true));
     config.set("raft_smoothing", 5.);
     Model            model;
@@ -6125,7 +6268,8 @@ TEST_CASE("An overlapping group joins a nearby group only when their segmentatio
     const ExPolygons gap{clearance_rectangle(42., 30., 49., 70.)};
     const ExPolygons seam{clearance_rectangle(22.9, 47., 23.1, 53.)};
     Print            print;
-    const auto       set_segmented = [](ModelObject* object, bool enabled) {
+    print.set_raft_merge_nearby(merge_nearby);
+    const auto set_segmented = [](ModelObject* object, bool enabled) {
         object->config.set("raft_segmented", enabled);
         object->config.set("raft_chunk_size", enabled ? 24. : 60.);
         object->config.set("raft_chunk_gap", enabled ? 0.8 : 1.5);
@@ -6136,7 +6280,7 @@ TEST_CASE("An overlapping group joins a nearby group only when their segmentatio
         set_segmented(right, b);
         set_segmented(other, c);
         process_raft_bed_test(print, model, config);
-        const bool joined = RAFT_JOIN_SEPARATE_ISLANDS && (a || b) == c;
+        const bool joined = merge_nearby && (a || b) == c;
         REQUIRE(raft_path_owners(print, 0) == (joined ? 1 : 2));
         REQUIRE(intersection_ex(geometry_layer_material(print, 0), gap).empty() == !joined);
         REQUIRE(intersection_ex(geometry_layer_material(print, 1), gap).empty() == !joined);
@@ -6162,7 +6306,9 @@ TEST_CASE("An overlapping group joins a nearby group only when their segmentatio
 
 TEST_CASE("Smoothing merges nearby rows independently and restores their original bases", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", GENERATE(false, true));
     config.set("raft_smoothing", 0.);
     config.set("raft_chunk_size", 100.);
@@ -6172,13 +6318,14 @@ TEST_CASE("Smoothing merges nearby rows independently and restores their origina
         for (double y : {20., 80.})
             add_geometry_test_cube(model, 14., Vec3d(x, y, 0.));
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons original = geometry_layer_material(print, 0);
     REQUIRE(original.size() == 4);
     config.set("raft_smoothing", 5.);
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
-    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+    if (merge_nearby) {
         REQUIRE(raft_path_owners(print, 0) == 2);
         REQUIRE(base.size() == 2);
         for (double y : {20., 80.})
@@ -6192,7 +6339,7 @@ TEST_CASE("Smoothing merges nearby rows independently and restores their origina
     for (size_t i : {1u, 2u}) {
         const auto upper = geometry_layer_material(print, i);
         REQUIRE(intersection_ex(upper, ExPolygons{clearance_rectangle(0., 38., 100., 62.)}).empty());
-        if (!RAFT_JOIN_SEPARATE_ISLANDS) {
+        if (!merge_nearby) {
             REQUIRE(intersection_ex(upper, ExPolygons{clearance_rectangle(49., 0., 51., 100.)}).empty());
             continue;
         }
@@ -6212,8 +6359,10 @@ TEST_CASE("Smoothing merges nearby rows independently and restores their origina
 
 TEST_CASE("A single object's separate feet share the base before cuts are planned", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
-    const bool         cut    = GENERATE(false, true);
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    const bool         cut          = GENERATE(false, true);
+    CAPTURE(merge_nearby, cut);
     config.set("raft_segmented", true);
     config.set("raft_chunk_size", cut ? 45. : 100.);
     config.set("enable_support", GENERATE(false, true));
@@ -6229,11 +6378,12 @@ TEST_CASE("A single object's separate feet share the base before cuts are planne
     object->add_instance()->set_offset(Vec3d(50., 50., 0.));
     object->ensure_on_bed();
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons gap{clearance_rectangle(47.2, 30., 52.8, 70.)};
     const ExPolygons seam{clearance_rectangle(49.9, 30., 50.1, 70.)};
     const ExPolygons base = geometry_layer_material(print, 0);
-    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+    if (merge_nearby) {
         REQUIRE(intersection_ex(base, seam).empty() == cut);
         require_shared_base_band(base, 48., 50.);
         require_shared_base_band(base, 52., 50.);
@@ -6247,10 +6397,12 @@ TEST_CASE("A single object's separate feet share the base before cuts are planne
     const RaftMergeTemporaryPath cache;
     REQUIRE(print.export_cached_data(cache.path.string()) == 0);
     Print loaded;
+    loaded.set_raft_merge_nearby(merge_nearby);
     loaded.apply(model, config);
     REQUIRE(loaded.validate().string.empty());
     loaded.set_status_silent();
     REQUIRE(loaded.load_cached_data(cache.path.string()) == 0);
+    REQUIRE(loaded.raft_merge_nearby() == merge_nearby);
     REQUIRE(intersection_ex(geometry_layer_material(loaded, 0), gap).empty());
     loaded.process(nullptr, true);
     require_same_geometry_material(geometry_layer_material(loaded, 0), base);
@@ -6262,7 +6414,9 @@ TEST_CASE("A single object's separate feet share the base before cuts are planne
 
 TEST_CASE("Diagonal raft gaps are measured between contours rather than along each axis", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = raft_bed_test_config();
+    DynamicPrintConfig config       = raft_bed_test_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", true);
     config.set("raft_chunk_size", 100.);
     config.set("raft_smoothing", 5.);
@@ -6273,6 +6427,7 @@ TEST_CASE("Diagonal raft gaps are measured between contours rather than along ea
     add_geometry_test_cube(model, 14., Vec3d(37., 37., 0.));
     add_geometry_test_cube(model, 14., Vec3d(63., 63., 0.));
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     REQUIRE(raft_path_owners(print, 0) == 2);
     REQUIRE(intersection_ex(geometry_layer_material(print, 0), ExPolygons{clearance_rectangle(48., 48., 52., 52.)}).empty());
@@ -6281,7 +6436,9 @@ TEST_CASE("Diagonal raft gaps are measured between contours rather than along ea
 
 TEST_CASE("A close corner remains separate from a pair joined along parallel sides", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = raft_bed_test_config();
+    DynamicPrintConfig config       = raft_bed_test_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", true);
     config.set("raft_chunk_size", 100.);
     config.set("raft_smoothing", 5.);
@@ -6293,9 +6450,10 @@ TEST_CASE("A close corner remains separate from a pair joined along parallel sid
     add_geometry_test_cube(model, 14., Vec3d(43., 32., 0.));
     add_geometry_test_cube(model, 14., Vec3d(68., 57., 0.));
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
-    if (RAFT_JOIN_SEPARATE_ISLANDS) {
+    if (merge_nearby) {
         REQUIRE(raft_path_owners(print, 0) == 2);
         REQUIRE(base.size() == 2);
         require_shared_base_band(base, 31., 32.);
@@ -6310,7 +6468,9 @@ TEST_CASE("A close corner remains separate from a pair joined along parallel sid
 
 TEST_CASE("A neighbouring group cannot insert raft material into an occupied or excluded area", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = raft_bed_test_config();
+    DynamicPrintConfig config       = raft_bed_test_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", GENERATE(false, true));
     config.set("raft_chunk_size", 100.);
     config.set("raft_smoothing", 5.);
@@ -6327,6 +6487,7 @@ TEST_CASE("A neighbouring group cannot insert raft material into an occupied or 
     }
     const ExPolygons gap{clearance_rectangle(47., 30., 53., 70.)};
     Print            print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons base = geometry_layer_material(print, 0);
     REQUIRE(intersection_ex(base, obstacle).empty());
@@ -6341,12 +6502,15 @@ TEST_CASE("A neighbouring group cannot insert raft material into an occupied or 
 
 TEST_CASE("Copies of a multi-instance object keep their independent raft footprints", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("enable_support", GENERATE(false, true));
     Model        model;
     ModelObject* object = add_geometry_test_cube(model, 14., Vec3d(70., 50., 0.));
     object->add_instance()->set_offset(Vec3d(30., 50., 0.));
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons baseline = geometry_layer_material(print, 0);
     config.set("raft_segmented", true);
@@ -6363,7 +6527,9 @@ TEST_CASE("Copies of a multi-instance object keep their independent raft footpri
 
 TEST_CASE("Nearby bases choose the lower effective acceleration for each merged layer", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", true);
     config.set("raft_chunk_size", 100.);
     config.set("default_acceleration", 500.);
@@ -6391,12 +6557,13 @@ TEST_CASE("Nearby bases choose the lower effective acceleration for each merged 
     // The surface owner is always different from the interface owner.
     right->config.set("raft_surface_acceleration", 280.);
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     REQUIRE(print.objects().size() == 2);
     const std::array<ModelObject*, 3> owners{owner, left, right};
     for (size_t i = 0; i < owners.size(); ++i) {
         CAPTURE(i);
-        if (!RAFT_JOIN_SEPARATE_ISLANDS) {
+        if (!merge_nearby) {
             REQUIRE(raft_path_owners(print, i) == 2);
             REQUIRE(intersection_ex(geometry_layer_material(print, i), ExPolygons{clearance_rectangle(49., 30., 51., 70.)}).empty());
             continue;
@@ -6408,14 +6575,16 @@ TEST_CASE("Nearby bases choose the lower effective acceleration for each merged 
             REQUIRE(object->config().default_acceleration.value == (object->model_object()->id() == left->id() ? 500. : 3000.));
         }
     }
-    if (RAFT_JOIN_SEPARATE_ISLANDS)
+    if (merge_nearby)
         require_shared_base_band(geometry_layer_material(print, 0), 50., 50.);
     require_shared_rafts_are_disjoint(print);
 }
 
 TEST_CASE("Ineligible neighbours retain independent raft plans without a fallback line", "[SupportMaterial][Raft][Connect]")
 {
-    DynamicPrintConfig config = nearby_raft_config();
+    DynamicPrintConfig config       = nearby_raft_config();
+    const bool         merge_nearby = GENERATE(false, true);
+    CAPTURE(merge_nearby);
     config.set("raft_segmented", true);
     config.set("default_acceleration", 500.);
     config.set("raft_chunk_size", 40.);
@@ -6455,6 +6624,7 @@ TEST_CASE("Ineligible neighbours retain independent raft plans without a fallbac
     SECTION("different surface speeds") { right->config.set("raft_surface_speed", 37.); }
     SECTION("different interface fans") { right->config.set_key_value("raft_interface_fan_speed", new ConfigOptionPercent(37.)); }
     Print print;
+    print.set_raft_merge_nearby(merge_nearby);
     process_raft_bed_test(print, model, config);
     const ExPolygons gap{clearance_rectangle(48.2, 30., 51.8, 70.)};
     for (size_t i = 0; i < 3; ++i) {

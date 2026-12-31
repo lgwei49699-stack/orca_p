@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "multimaterial",
-  "source_fingerprint": "sha256:4504dfbbee88a6499dffab90cba2658b10afeb5b6730aaddd6d463b0e4b461e6",
-  "reason": "2026-12-30 邻近整片沿用单工具和擦料塔限制，工具分配与预设不变。"
+  "source_fingerprint": "sha256:8109813c7309282e92d682ba5596d6cfcb916dbc9a01339b945b91bba08e2499",
+  "reason": "2026-12-31 开关不改变工具分配、单工具限制和塔位设置。更改后重新计算工具顺序。"
 }
 -->
 

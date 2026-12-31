@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "localization",
-  "source_fingerprint": "sha256:1142a9baf2e0aeab1c76bfd557d8bf319a71181016a64368d824d9a2a0facfd4",
-  "reason": "2026-12-30 同步筏层轮廓平滑中英文说明，核对 msgfmt 及构建资源中的实际译文。"
+  "source_fingerprint": "sha256:aa520e1bfdfe90def6bea9125691b161c383b5462b0bb56d702d4f4c5e5470ea",
+  "reason": "2026-12-31 区分 GUI 会话说明和命令行的取值、--slice 要求，增加 CLI 依赖提示简中翻译，界面布局待验。"
 }
 -->
 
@@ -83,6 +83,8 @@ MeshLib 本机评估 CLI 帮助移除worker路径，说明同进程SDK、协作�
 缺翻译通常回退英文，格式占位符不匹配则可能运行出错；fuzzy 条目不代表翻译一定被发布。不能批量覆盖无关语言消除检查噪声。
 
 ## 修改与验证
+
+「开发者调试」使用英文源串和简中译文。GUI 说明会话范围，CLI 帮助说明 `0|1` 和 `--slice` 依赖。检查会话范围、退出后关闭、当前盘逐件打印、平滑为零及任务忙碌时的提示。[隐藏调试窗口与复切验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 

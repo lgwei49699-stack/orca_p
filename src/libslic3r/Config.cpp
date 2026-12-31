@@ -1557,13 +1557,11 @@ bool DynamicConfig::read_cli(int argc, const char* const argv[], t_config_option
         // Remove leading dashes (one or two).
         token.erase(token.begin(), token.begin() + (boost::starts_with(token, "--") ? 2 : 1));
         // Read value when supplied in the --key=value form.
-        std::string value;
-        {
-            size_t equals_pos = token.find("=");
-            if (equals_pos != std::string::npos) {
-                value = token.substr(equals_pos+1);
-                token.erase(equals_pos);
-            }
+        std::string  value;
+        const size_t equals_pos = token.find('=');
+        if (equals_pos != std::string::npos) {
+            value = token.substr(equals_pos + 1);
+            token.erase(equals_pos);
         }
         // Look for the cli -> option mapping.
         auto it = opts.find(token);
@@ -1592,7 +1590,15 @@ bool DynamicConfig::read_cli(int argc, const char* const argv[], t_config_option
 
         // If the option type expects a value and it was not already provided,
         // look for it in the next token.
-        if (value.empty() && optdef.type == coBool && i < argc - 1) {
+        if (optdef.type == coBool && optdef.cli_explicit_bool) {
+            // An explicit empty assignment must not consume the following argument.
+            if (equals_pos == std::string::npos && i + 1 < argc)
+                value = argv[++i];
+            if (value != "0" && value != "1") {
+                boost::nowide::cerr << "--" << token << " expects 0 or 1." << std::endl;
+                return false;
+            }
+        } else if (value.empty() && optdef.type == coBool && i < argc - 1) {
             std::string next_token = argv[i + 1];
             if (next_token == "0" || next_token == "1")
                 value = argv[++ i];

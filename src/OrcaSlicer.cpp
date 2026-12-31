@@ -1632,8 +1632,17 @@ int CLI::run(int argc, char **argv)
     sliced_info_t sliced_info;
     std::map<std::string, std::string> record_key_values;
 
-    const bool slice_analysis_requested = m_config.opt_bool("slice_analysis_report");
+    const bool slice_analysis_requested    = m_config.opt_bool("slice_analysis_report");
+    const bool raft_merge_nearby           = m_config.opt_bool("raft_merge_nearby");
     const bool optimize_model_detail_paths = m_config.opt_bool("optimize_model_detail_paths");
+    if (std::find(m_requested_options.begin(), m_requested_options.end(), "raft_merge_nearby") != m_requested_options.end() &&
+        std::find(m_actions.begin(), m_actions.end(), "slice") == m_actions.end()) {
+        const std::string message = L("--raft-merge-nearby requires --slice. It only affects the current slicing run.");
+        boost::nowide::cerr << message << std::endl;
+        if (!outfile_dir.empty())
+            record_exit_reson(outfile_dir, CLI_INVALID_PARAMS, 0, message, sliced_info);
+        return CLI_INVALID_PARAMS;
+    }
     if (optimize_model_detail_paths && (std::count(m_actions.begin(), m_actions.end(), "slice") != 1 ||
                                         std::find(m_actions.begin(), m_actions.end(), "load_slicedata") != m_actions.end() ||
                                         std::find(m_actions.begin(), m_actions.end(), "export_slicedata") != m_actions.end())) {
@@ -7879,6 +7888,7 @@ int CLI::run(int argc, char **argv)
 
                         print_fff = dynamic_cast<Print *>(print);
                         if (print_fff != nullptr) {
+                            print_fff->set_raft_merge_nearby(raft_merge_nearby);
                             print_fff->set_model_detail_path_optimization(optimize_model_detail_paths);
                             if (optimize_model_detail_paths)
                                 BOOST_LOG_TRIVIAL(info) << "CLI model detail path optimization explicitly enabled for plate " << index + 1;

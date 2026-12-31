@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 
 #include <algorithm>
+#include <vector>
 
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/LocalesUtils.hpp"
@@ -15,23 +16,23 @@ using namespace Slic3r;
 SCENARIO("Generic config validation performs as expected.", "[Config]") {
     GIVEN("A config generated from default options") {
         Slic3r::DynamicPrintConfig config = Slic3r::DynamicPrintConfig::full_print_config();
-        WHEN( "perimeter_extrusion_width is set to 250%, a valid value") {
-            config.set_deserialize_strict("perimeter_extrusion_width", "250%");
+        WHEN( "outer_wall_line_width is set to 250%, a valid value") {
+            config.set_deserialize_strict("outer_wall_line_width", "250%");
             THEN( "The config is read as valid.") {
                 REQUIRE(config.validate().empty());
             }
         }
-        WHEN( "perimeter_extrusion_width is set to -10, an invalid value") {
-            config.set("perimeter_extrusion_width", -10);
+        WHEN( "outer_wall_line_width is set to -10, an invalid value") {
+            config.set("outer_wall_line_width", -10);
             THEN( "Validate returns error") {
-                REQUIRE(! config.validate().empty());
+                REQUIRE(config.validate().count("outer_wall_line_width") == 1);
             }
         }
 
-        WHEN( "perimeters is set to -10, an invalid value") {
-            config.set("perimeters", -10);
+        WHEN( "wall_loops is set to -10, an invalid value") {
+            config.set("wall_loops", -10);
             THEN( "Validate returns error") {
-                REQUIRE(! config.validate().empty());
+                REQUIRE(config.validate().count("wall_loops") == 1);
             }
         }
     }
@@ -66,91 +67,94 @@ SCENARIO("Config accessor functions perform as expected.", "[Config]") {
             }
         }
         WHEN("A numeric option is set from serialized string") {
-            config.set_deserialize_strict("bed_temperature", "100");
+            config.set_deserialize_strict("hot_plate_temp", "100");
             THEN("The underlying value is set correctly.") {
-                REQUIRE(config.opt<ConfigOptionInts>("bed_temperature")->get_at(0) == 100);
+                REQUIRE(config.option_throw<ConfigOptionInts>("hot_plate_temp")->get_at(0) == 100);
             }
         }
 #if 0
 		//FIXME better design accessors for vector elements.
 		WHEN("An integer-based option is set through the integer interface") {
-            config.set("bed_temperature", 100);
+            config.set("hot_plate_temp", 100);
             THEN("The underlying value is set correctly.") {
-                REQUIRE(config.opt<ConfigOptionInts>("bed_temperature")->get_at(0) == 100);
+                REQUIRE(config.option_throw<ConfigOptionInts>("hot_plate_temp")->get_at(0) == 100);
             }
         }
 #endif
         WHEN("An floating-point option is set through the integer interface") {
-            config.set("perimeter_speed", 10);
+            config.set("outer_wall_speed", 10);
             THEN("The underlying value is set correctly.") {
-                REQUIRE(config.opt<ConfigOptionFloat>("perimeter_speed")->getFloat() == 10.0);
+                REQUIRE(config.opt<ConfigOptionFloat>("outer_wall_speed")->getFloat() == 10.0);
             }
         }
         WHEN("A floating-point option is set through the double interface") {
-            config.set("perimeter_speed", 5.5);
+            config.set("outer_wall_speed", 5.5);
             THEN("The underlying value is set correctly.") {
-                REQUIRE(config.opt<ConfigOptionFloat>("perimeter_speed")->getFloat() == 5.5);
+                REQUIRE(config.opt<ConfigOptionFloat>("outer_wall_speed")->getFloat() == 5.5);
             }
         }
         WHEN("An integer-based option is set through the double interface") {
             THEN("A BadOptionTypeException exception is thrown.") {
-                REQUIRE_THROWS_AS(config.set("bed_temperature", 5.5), BadOptionTypeException);
+                REQUIRE_THROWS_AS(config.set("hot_plate_temp", 5.5), BadOptionTypeException);
             }
         }
         WHEN("A numeric option is set to a non-numeric value.") {
-            THEN("A BadOptionTypeException exception is thown.") {
-                REQUIRE_THROWS_AS(config.set_deserialize_strict("perimeter_speed", "zzzz"), BadOptionValueException);
-            }
-            THEN("The value does not change.") {
-                REQUIRE(config.opt<ConfigOptionFloat>("perimeter_speed")->getFloat() == 60.0);
+            config.set("outer_wall_speed", 42.5);
+            THEN("Invalid input throws and preserves the previous value.") {
+                REQUIRE_THROWS_AS(config.set_deserialize_strict("outer_wall_speed", "zzzz"), BadOptionValueException);
+                REQUIRE(config.opt_float("outer_wall_speed") == 42.5);
             }
         }
         WHEN("A string option is set through the string interface") {
-            config.set("end_gcode", "100");
+            config.set("machine_end_gcode", "100");
             THEN("The underlying value is set correctly.") {
-                REQUIRE(config.opt<ConfigOptionString>("end_gcode")->value == "100");
+                REQUIRE(config.opt<ConfigOptionString>("machine_end_gcode")->value == "100");
             }
         }
         WHEN("A string option is set through the integer interface") {
-            config.set("end_gcode", 100);
+            config.set("machine_end_gcode", 100);
             THEN("The underlying value is set correctly.") {
-                REQUIRE(config.opt<ConfigOptionString>("end_gcode")->value == "100");
+                REQUIRE(config.opt<ConfigOptionString>("machine_end_gcode")->value == "100");
             }
         }
         WHEN("A string option is set through the double interface") {
-            config.set("end_gcode", 100.5);
+            config.set("machine_end_gcode", 100.5);
             THEN("The underlying value is set correctly.") {
-                REQUIRE(config.opt<ConfigOptionString>("end_gcode")->value == float_to_string_decimal_point(100.5));
+                REQUIRE(config.opt<ConfigOptionString>("machine_end_gcode")->value == float_to_string_decimal_point(100.5));
             }
         }
         WHEN("A float or percent is set as a percent through the string interface.") {
-            config.set_deserialize_strict("first_layer_extrusion_width", "100%");
+            config.set_deserialize_strict("initial_layer_line_width", "100%");
             THEN("Value and percent flag are 100/true") {
-                auto tmp = config.opt<ConfigOptionFloatOrPercent>("first_layer_extrusion_width");
+                auto tmp = config.opt<ConfigOptionFloatOrPercent>("initial_layer_line_width");
+                REQUIRE(tmp != nullptr);
                 REQUIRE(tmp->percent == true);
                 REQUIRE(tmp->value == 100);
             }
         }
         WHEN("A float or percent is set as a float through the string interface.") {
-            config.set_deserialize_strict("first_layer_extrusion_width", "100");
+            config.set_deserialize_strict("initial_layer_line_width", "100");
             THEN("Value and percent flag are 100/false") {
-                auto tmp = config.opt<ConfigOptionFloatOrPercent>("first_layer_extrusion_width");
+                auto tmp = config.opt<ConfigOptionFloatOrPercent>("initial_layer_line_width");
+                REQUIRE(tmp != nullptr);
                 REQUIRE(tmp->percent == false);
                 REQUIRE(tmp->value == 100);
             }
         }
         WHEN("A float or percent is set as a float through the int interface.") {
-            config.set("first_layer_extrusion_width", 100);
+            config.set("initial_layer_line_width", 100);
             THEN("Value and percent flag are 100/false") {
-                auto tmp = config.opt<ConfigOptionFloatOrPercent>("first_layer_extrusion_width");
+                auto tmp = config.opt<ConfigOptionFloatOrPercent>("initial_layer_line_width");
+                REQUIRE(tmp != nullptr);
                 REQUIRE(tmp->percent == false);
                 REQUIRE(tmp->value == 100);
             }
         }
         WHEN("A float or percent is set as a float through the double interface.") {
-            config.set("first_layer_extrusion_width", 100.5);
+            config.set("initial_layer_line_width", 100.5);
             THEN("Value and percent flag are 100.5/false") {
-                auto tmp = config.opt<ConfigOptionFloatOrPercent>("first_layer_extrusion_width");
+                auto tmp = config.opt<ConfigOptionFloatOrPercent>("initial_layer_line_width");
+                REQUIRE(tmp != nullptr);
                 REQUIRE(tmp->percent == false);
                 REQUIRE(tmp->value == 100.5);
             }
@@ -183,9 +187,9 @@ SCENARIO("Config accessor functions perform as expected.", "[Config]") {
 
         WHEN("getX called on an unset option.") {
             THEN("The default is returned.") {
-                REQUIRE(config.opt_float("layer_height") == 0.3);
+                REQUIRE(config.opt_float("layer_height") == 0.2);
                 REQUIRE(config.opt_int("raft_layers") == 0);
-                REQUIRE(config.opt_bool("support_material") == false);
+                REQUIRE(config.opt_bool("enable_support") == false);
             }
         }
 
@@ -220,6 +224,44 @@ SCENARIO("CLI boolean options may consume an explicit 0 or 1 value.", "[Config][
                 REQUIRE(input_files.front() == "model.stl");
             }
         }
+    }
+}
+
+TEST_CASE("Nearby raft merging requires an explicit binary CLI value", "[Config][CLI][Raft]")
+{
+    const std::vector<std::vector<const char*>> invalid_args = {
+        {"orca", "--raft-merge-nearby"},
+        {"orca", "--raft-merge-nearby", "model.stl"},
+        {"orca", "--raft-merge-nearby", "--slice", "0"},
+        {"orca", "--raft-merge-nearby", ""},
+        {"orca", "--raft-merge-nearby="},
+        {"orca", "--raft-merge-nearby=", "1"},
+        {"orca", "--raft-merge-nearby=true"},
+        {"orca", "--raft-merge-nearby", "false"},
+        {"orca", "--raft-merge-nearby", "2"},
+        {"orca", "-raft-merge-nearby=2"},
+        {"orca", "--raft-merge-nearby=1", "--raft-merge-nearby=bad"},
+    };
+    for (const auto& args : invalid_args) {
+        CAPTURE(args);
+        DynamicPrintAndCLIConfig config;
+        t_config_option_keys     inputs;
+        REQUIRE_FALSE(config.read_cli(static_cast<int>(args.size()), args.data(), &inputs));
+    }
+
+    // A different boolean remains usable as a bare flag. Arguments after -- are literal file names.
+    for (const bool enabled : {false, true}) {
+        const char*              argv[] = {"orca",       enabled ? "--raft-merge-nearby=1" : "--raft-merge-nearby=0",
+                                           "--min-save", "model.stl",
+                                           "--",         "--raft-merge-nearby=bad"};
+        DynamicPrintAndCLIConfig config;
+        t_config_option_keys     inputs;
+        REQUIRE(config.read_cli(6, argv, &inputs));
+        REQUIRE(config.opt_bool("raft_merge_nearby") == enabled);
+        REQUIRE(config.opt_bool("min_save"));
+        REQUIRE(inputs.size() == 2);
+        REQUIRE(inputs[0] == "model.stl");
+        REQUIRE(inputs[1] == "--raft-merge-nearby=bad");
     }
 }
 

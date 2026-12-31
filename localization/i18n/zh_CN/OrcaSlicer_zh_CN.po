@@ -7197,6 +7197,36 @@ msgstr "启用深色模式"
 msgid "Develop mode"
 msgstr "开发者模式"
 
+msgid "Developer diagnostics"
+msgstr "开发者调试"
+
+msgid "Global process settings"
+msgstr "全局工艺设置"
+
+msgid "Merge nearby rafts"
+msgstr "筏层主动合并"
+
+msgid "Merge nearby Cura-style raft bases during this slice only. Requires --slice. Use 1 to enable or 0 to disable (default). A positive raft smoothing distance is required to bridge gaps."
+msgstr "仅在本次切片时合并相邻的 Cura 风格筏层基底。需搭配 --slice 使用。1 表示开启，0 表示关闭（默认）。跨间隙连接需要将筏层轮廓平滑距离设为正值。"
+
+msgid "--raft-merge-nearby requires --slice. It only affects the current slicing run."
+msgstr "--raft-merge-nearby 必须搭配 --slice 使用，仅对本次切片生效。"
+
+msgid "Allow smoothing to bridge gaps between compatible Cura-style raft bases and extend the connection to the middle and top layers where space permits. Touching or overlapping bases can still merge when this is off."
+msgstr "平滑时尝试连接工艺兼容的相邻筏层基底，并在空间允许时将连接延伸到中间层和顶层。关闭后，相交或共边的基底仍可合并。"
+
+msgid "Nearby rafts cannot merge when printing by object."
+msgstr "逐个对象打印时不进行筏层主动合并。"
+
+msgid "Bridging gaps requires Cura-style v1 and a raft outline smoothing distance above zero."
+msgstr "跨间隙合并需要使用 Cura 风格 v1，且筏层轮廓平滑距离大于 0。"
+
+msgid "Applies to all plates and projects until the app closes. Slice again after changing this setting. It is never saved in presets or 3MF files."
+msgstr "本次运行期间对所有盘和工程生效，重启后关闭。更改后请重新切片。此设置不会保存到预设或 3MF 文件。"
+
+msgid "Wait for the current task to finish before changing raft merging."
+msgstr "请等当前任务完成后再更改筏层合并设置。"
+
 msgid "Skip AMS blacklist check"
 msgstr "跳过AMS黑名单检查"
 
@@ -13724,8 +13754,8 @@ msgstr "筏层分块之间的间隙，按挤出线边缘测量。较大的间隙
 msgid "Raft outline smoothing"
 msgstr "筏层轮廓平滑"
 
-msgid "Round inward corners and fill small holes. Smoothing can join nearby compatible raft bases even when segmentation is off. Set this to zero to keep gaps between separate bases. Segmentation still trims thin edges using the brim line width. Keep-out areas on the build plate stay clear."
-msgstr "修圆筏层内凹角并填平小孔。即使关闭分块，平滑也可能使工艺兼容的相邻基底连成一片。设为 0 可保留原本分开的基底间隙。开启分块时仍会按 Brim 线宽清理细边。打印平台禁打区始终保留。"
+msgid "Round inward corners and fill small holes. Smoothing preserves gaps between separate bases unless merging nearby rafts is enabled. Set this to zero to disable smoothing. Segmentation still trims thin edges using the brim line width. Keep-out areas on the build plate stay clear."
+msgstr "修圆筏层内凹角并填平小孔。未开启主动合并时，平滑会保留独立基底间的间隙。设为 0 可关闭平滑。开启分块时仍会按 Brim 线宽清理细边。打印平台禁打区始终保留。"
 
 msgid "Raft top margin"
 msgstr "筏层顶层外扩量"

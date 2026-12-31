@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gcode-export",
-  "source_fingerprint": "sha256:30d90d183c01f99559b803e9fd932f7b207c4d7a9934b542a855b47e73125033",
-  "reason": "2026-12-30 共享基底按物理层输出一次，核对分块开启时五组运动指令及工程重开一致性。"
+  "source_fingerprint": "sha256:9a01dff3c3d84aa1b5e140ac819c0e6769350fed83d4158bc7f121ffbb5b34e4",
+  "reason": "2026-12-31 开关改变使 psGCodeExport 失效，保留同一路径原文件，检查重导出的基底、中间层与筏顶是否按当前开关跨隙。"
 }
 -->
 

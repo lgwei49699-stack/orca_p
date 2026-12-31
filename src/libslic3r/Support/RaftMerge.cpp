@@ -483,9 +483,10 @@ std::vector<std::vector<size_t>> nearby_bases(Print& print, std::vector<PlacedRa
         }
         return i;
     };
-    const auto close_enough = [](const Recipe& a, const Recipe& b) {
+    const bool merge_nearby = print.raft_merge_nearby();
+    const auto close_enough = [merge_nearby](const Recipe& a, const Recipe& b) {
         // Zero reach preserves genuinely touching bases without bridging any gap.
-        const double reach = RAFT_JOIN_SEPARATE_ISLANDS ? scaled<double>(2. * a.options.smoothing) : 0.;
+        const double reach = merge_nearby ? scaled<double>(2. * a.options.smoothing) : 0.;
         for (const auto& x : a.bounds)
             for (const auto& y : b.bounds) {
                 const Vec2d delta = (x.min - y.max).cwiseMax(y.min - x.max).cwiseMax(0).cast<double>();
@@ -527,7 +528,7 @@ std::vector<std::vector<size_t>> nearby_bases(Print& print, std::vector<PlacedRa
         ExPolygons areas;
         for (size_t id : ids)
             areas.insert(areas.end(), recipes[id].base.begin(), recipes[id].base.end());
-        const auto smoothed = smooth_raft_outline(areas, RAFT_JOIN_SEPARATE_ISLANDS ? recipes[first].options.smoothing : 0., cleanup_width);
+        const auto smoothed = smooth_raft_outline(areas, merge_nearby ? recipes[first].options.smoothing : 0., cleanup_width, merge_nearby);
         for (const ExPolygon& island : intersection_ex(smoothed, bed)) {
             if (print.canceled())
                 throw CanceledException();
@@ -610,6 +611,7 @@ void extend_shared_raft_outline(std::vector<ExPolygons>&        uncut,
                                 const std::vector<ExPolygons>&  outlines,
                                 const std::vector<double>&      phase_insets,
                                 const Polygons&                 bed,
+                                const RaftGeometryOptions&      options,
                                 const std::function<void()>&    cancel)
 {
     const auto& sources = layers.front().sources;
@@ -625,9 +627,9 @@ void extend_shared_raft_outline(std::vector<ExPolygons>&        uncut,
             !same_value(other.raft_surface_margin.value, cfg.raft_surface_margin.value))
             return;
     }
-    const double smoothing = cfg.raft_smoothing.value;
+    const double smoothing = options.smoothing;
     uncut.front()          = smooth_shared_base(uncut.front(), outlines.back(), smoothing, bed, cancel);
-    if (!RAFT_JOIN_SEPARATE_ISLANDS)
+    if (!options.merge_nearby)
         return;
     for (size_t i = 1; i < layers.size(); ++i) {
         cancel();
@@ -705,6 +707,7 @@ bool apply_raft_geometry(Print&                          print,
     const PlacedRaft&   reference = placed[members.front()];
     RaftGeometryOptions options;
     options.smoothing           = reference.object->config().raft_smoothing.value;
+    options.merge_nearby        = print.raft_merge_nearby();
     const bool separate_support = std::any_of(members.begin(), members.end(), [&](size_t i) { return placed[i].object->has_support(); });
     if (print.extruders().size() != 1)
         return skip("incompatible tool plans");
@@ -758,10 +761,11 @@ bool apply_raft_geometry(Print&                          print,
     const double cleanup_width = print.brim_flow().width();
     BOOST_LOG_TRIVIAL(info) << "[Raft][Geometry] options, objects=" << members.size() << ", segmented=" << options.segmented
                             << ", chunk_size=" << options.chunk_size << ", chunk_gap=" << options.chunk_gap
-                            << ", smoothing=" << options.smoothing << ", support_provenance=" << separate_support;
+                            << ", smoothing=" << options.smoothing << ", support_provenance=" << separate_support
+                            << ", merge_nearby=" << options.merge_nearby;
     const auto adjust_uncut = [&](std::vector<ExPolygons>& uncut) {
         if (options.smoothing > 0. && layer_count > 1)
-            extend_shared_raft_outline(uncut, candidates, outlines, phase_insets, bed, check_cancel);
+            extend_shared_raft_outline(uncut, candidates, outlines, phase_insets, bed, options, check_cancel);
     };
     RaftGeometryPlan plan = plan_raft_geometry(outlines, phase_insets, bed, options, cleanup_width, check_cancel, adjust_uncut);
     if ((!plan.changed && !nearby) || plan.uncut_layers.size() != layer_count)

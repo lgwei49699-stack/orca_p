@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "sla",
-  "source_fingerprint": "sha256:90a058a10e29a9ead415057c13f07daeb10519a92f22ee68efe70ec401e577a8",
-  "reason": "2026-12-30 公共配置仅调整 FFF 筏层平滑提示，不涉及 SLA 配置或路径。"
+  "source_fingerprint": "sha256:e4210e14f4524356b258ee665776ea3b1490710c51b17f8eebe26d1aa33bdb1c",
+  "reason": "2026-12-31 调试开关仅用于 FFF，入口和后台按打印类型隔离，SLA 参数和切片流程不变。"
 }
 -->
 

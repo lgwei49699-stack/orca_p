@@ -3,6 +3,7 @@
 #include "GUI_App.hpp"
 #include "MainFrame.hpp"
 #include "Plater.hpp"
+#include "Tab.hpp"
 #include "GFDAuthManager.hpp"
 #include "MsgDialog.hpp"
 #include "I18N.hpp"
@@ -14,11 +15,14 @@
 #include "OG_CustomCtrl.hpp"
 #include "wx/graphics.h"
 #include "Widgets/CheckBox.hpp"
+#include "Widgets/Label.hpp"
 #include "Widgets/ComboBox.hpp"
 #include "Widgets/RadioBox.hpp"
 #include "Widgets/TextInput.hpp"
 #include <wx/listimpl.cpp>
 #include <wx/display.h>
+#include <wx/checkbox.h>
+#include <wx/statline.h>
 #include <map>
 
 #ifdef __WINDOWS__
@@ -1162,8 +1166,109 @@ PreferencesDialog::PreferencesDialog(wxWindow *parent, wxWindowID id, const wxSt
         });
 }
 
+// Session controls are separate from process presets and internal service preferences.
+static void show_process_diagnostics(wxWindow* parent)
+{
+    auto& app    = wxGetApp();
+    auto* plater = app.plater();
+    if (!app.is_editor() || !plater || plater->only_gcode_mode() || plater->using_exported_file() || !app.preset_bundle ||
+        app.preset_bundle->printers.get_edited_preset().printer_technology() != ptFFF)
+        return;
+    Tab* tab = app.get_tab(Preset::TYPE_PRINT);
+    if (!tab || !tab->get_config() || !tab->get_config()->has("raft_mode"))
+        return;
+    const auto ready = [parent, plater]() {
+        if (plater->can_change_raft_merge_mode())
+            return true;
+        MessageDialog(parent, _L("Wait for the current task to finish before changing raft merging."), _L("Developer diagnostics"),
+                      wxOK | wxICON_INFORMATION)
+            .ShowModal();
+        return false;
+    };
+    if (!ready())
+        return;
+
+    const auto& config    = *tab->get_config();
+    const bool  original  = app.raft_merge_nearby();
+    const bool  cura      = config.opt_enum<RaftMode>("raft_mode") == RaftMode::CuraV1;
+    const bool  segmented = config.opt_bool("raft_segmented");
+    const auto  smoothing = config.opt_float("raft_smoothing");
+    const auto  preset    = app.preset_bundle->prints.get_edited_preset().name;
+
+    wxDialog  dialog(parent, wxID_ANY, _L("Developer diagnostics"));
+    const int width  = dialog.FromDIP(402);
+    const int gap    = dialog.FromDIP(8);
+    auto*     layout = new wxBoxSizer(wxVERTICAL);
+    auto*     body   = new wxBoxSizer(wxVERTICAL);
+    layout->Add(body, 1, wxEXPAND | wxALL, dialog.FromDIP(20));
+    auto* heading = new ::Label(&dialog, ::Label::Head_15, _L("Global process settings"));
+    body->Add(heading, 0, wxBOTTOM, gap);
+    auto* name = new wxStaticText(&dialog, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(width, -1), wxST_ELLIPSIZE_END);
+    name->SetLabelText(from_u8(preset));
+    name->SetToolTip(from_u8(preset));
+    body->Add(name, 0, wxEXPAND | wxBOTTOM, 2 * gap);
+
+    auto* details = new wxFlexGridSizer(2, gap, 2 * gap);
+    details->AddGrowableCol(0);
+    const auto add_row = [&](const wxString& key, const wxString& value) {
+        details->Add(new ::Label(&dialog, ::Label::Body_13, key), 0, wxALIGN_CENTER_VERTICAL);
+        details->Add(new ::Label(&dialog, ::Label::Head_13, value), 0, wxALIGN_CENTER_VERTICAL | wxALIGN_RIGHT);
+    };
+    add_row(_L("Raft mode"), cura ? _L("Cura-style v1 (new)") : _L("Legacy"));
+    if (cura) {
+        add_row(_L("Segment raft"), segmented ? _L("Enabled") : _L("Disabled"));
+        add_row(_L("Raft outline smoothing"), wxString::Format("%.2f mm", smoothing));
+    }
+    body->Add(details, 0, wxEXPAND);
+    body->Add(new wxStaticLine(&dialog), 0, wxEXPAND | wxTOP | wxBOTTOM, 2 * gap);
+
+    auto* merge = new wxCheckBox(&dialog, wxID_ANY, _L("Merge nearby rafts"));
+    merge->SetFont(::Label::Head_14);
+    merge->SetValue(original);
+    body->Add(merge, 0, wxBOTTOM, gap);
+    const auto add_note = [&](const wxString& text) {
+        auto* note = new ::Label(&dialog, ::Label::Body_13, text);
+        note->Wrap(width);
+        body->Add(note, 0, wxEXPAND | wxBOTTOM, gap);
+    };
+    add_note(_L("Allow smoothing to bridge gaps between compatible Cura-style raft bases and extend the connection to the middle "
+                "and top layers where space permits. Touching or overlapping bases can still merge when this is off."));
+    if (plater->get_partplate_list().get_curr_plate()->get_real_print_seq() == PrintSequence::ByObject)
+        add_note(_L("Nearby rafts cannot merge when printing by object."));
+    else if (!cura || smoothing <= 0.)
+        add_note(_L("Bridging gaps requires Cura-style v1 and a raft outline smoothing distance above zero."));
+    add_note(_L("Applies to all plates and projects until the app closes. Slice again after changing this setting. "
+                "It is never saved in presets or 3MF files."));
+
+    layout->Add(dialog.CreateSeparatedButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 2 * gap);
+    auto* apply = dialog.FindWindow(wxID_OK);
+    apply->SetLabel(_L("Apply"));
+    apply->Disable();
+    merge->Bind(wxEVT_CHECKBOX, [apply, original](wxCommandEvent& e) { apply->Enable(e.IsChecked() != original); });
+    dialog.SetSizerAndFit(layout);
+    app.UpdateDlgDarkUI(&dialog);
+    dialog.CentreOnParent();
+    merge->SetFocus();
+    if (dialog.ShowModal() != wxID_OK || merge->GetValue() == original)
+        return;
+
+    // Recheck after the modal loop in case a queued job started.
+    if (app.plater() == plater && ready())
+        app.set_raft_merge_nearby(merge->GetValue());
+}
+
 void PreferencesDialog::create()
 {
+    // Only while Preferences has focus. Never enable the internal developer environment.
+    Bind(wxEVT_CHAR_HOOK, [this](wxKeyEvent& event) {
+        if (event.GetModifiers() == (wxMOD_CMD | wxMOD_SHIFT) && event.GetKeyCode() == 'D') {
+            if (IsEnabled())
+                show_process_diagnostics(this);
+            return;
+        }
+        event.Skip();
+    });
+
     app_config             = get_app_config();
     m_backup_interval_time = app_config->get("backup_interval");
 

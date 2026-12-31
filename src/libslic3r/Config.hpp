@@ -590,8 +590,11 @@ public:
     {
         UNUSED(append);
         std::istringstream iss(str);
-        iss >> this->value;
-        return !iss.fail();
+        double parsed;
+        if (!(iss >> parsed))
+            return false;
+        this->value = parsed;
+        return true;
     }
 
     ConfigOptionFloat& operator=(const ConfigOption *opt)
@@ -1905,6 +1908,8 @@ public:
     // For example,
     // For example outer_wall_speed may be defined as a fraction of inner_wall_speed.
     t_config_option_key                 ratio_over;
+    // Require a literal 0 or 1 for this CLI boolean instead of accepting a bare flag.
+    bool                                cli_explicit_bool = false;
     // True for multiline strings.
     bool                                multiline       = false;
     // For text input: If true, the GUI text box spans the complete page width.

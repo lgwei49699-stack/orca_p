@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "slicing",
-  "source_fingerprint": "sha256:988f8a84812dc57209a24f76f4197513f4947cd725013f4c9c7707600013508e",
-  "reason": "2026-12-30 支撑生成后共享合并可处理未分块基底，复核移动、缓存恢复及工程重开。"
+  "source_fingerprint": "sha256:d366c8f206045c22a933d70cf5e9b51a35f4cd0f88e90106b683936f69e4d5dc",
+  "reason": "2026-12-31 运行时切换使工具顺序、裙边及导出失效，重切恢复各对象路径后重新规划，保留有效对象缓存。"
 }
 -->
 
@@ -59,6 +59,8 @@ PrintTryCancel 与步骤状态配合，异常／取消不得标为完成。只�
 GUI 和 CLI 均由 `Print::process` 在支撑生成后调用 `merge_overlapping_rafts`。使用 Cura V1 的 Orca 风格时，`generate_support_material` 在合并前完成独立支撑路径的 `posSimplifySupportPath`，保留靠近平台边界及禁区的线段。首次合并、重切和恢复备份使用相同的挤出范围。后续简化阶段跳过已完成的步骤，保留共享路径。其他轮廓仍按原时序简化。见[圆角与缓存回归](../validation/2026-12-17-cura-raft-outline.md)。缓存保留各对象原始路径，重切时按当前位置和有效配置重新合并。关闭分块保留平滑合并，平滑归零时恢复原本分离的基底。 [邻近筏层合并验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 ## 修改与验证
+
+`Print::set_raft_merge_nearby` 在状态锁内仅对值变化作废 `psWipeTower`、`psSkirtBrim` 和 `psGCodeExport`。重切从对象原始筏层恢复并重新规划，不通过工艺差异触发。整盘合并从工具排序步骤开始后执行，即使已缓存排序也要恢复合并路径。[隐藏调试窗口与复切验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 见[筏层轮廓、支撑起始高度与逐层验证](../validation/2026-12-24-raft-footprint.md)。
 

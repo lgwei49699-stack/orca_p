@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "jobs",
-  "source_fingerprint": "sha256:0e1dc5850c88da63dec4b90bfaf7c92264ce96ba703b5a3ee2ce13c6f4be8f08",
-  "reason": "保留发布分支BoostThreadWorker.cpp显式wx/app.h依赖及既有PrintApplyCache语义；合入Print的CLI运行时模式切换，锁内按既有取消/失效机制清理步骤，同值不失效。GUI后台无setter接入，工作线程/队列实现未改；仅合并审核头并按目标源码核对指纹，不宣称本次已运行GUI或发布构建。"
+  "source_fingerprint": "sha256:3de3b07e2bfac3bd79f5a5d3ffdf4cc702c027befab80684fb6f92ec84f7ca96",
+  "reason": "2026-12-31 后台 apply 合并工艺和会话开关的失效状态，按既有路径清理预览。切换在空闲时进行，工具排序步骤覆盖整盘合并。"
 }
 -->
 
@@ -33,6 +33,8 @@ Print 步骤状态与 GUI 工作线程状态不同。模型／配置差异决定
 Job::finalize 接收 canceled 和 exception_ptr；未消化异常会再抛出。取消必须在耗时循环内合作检查并避免提交部分结果；不能假设 stop 总能打断不可中断的第三方单次调用。
 
 ## 修改与验证
+
+可编辑 FFF 盘在 `BackgroundSlicingProcess::apply` 中对配置应用结果和会话开关的状态取较大值。切换时先标记所有盘旧切片无效，再同步刷新当前盘，其余盘在切换或再切时应用。只读预览不注入会话值。[隐藏调试窗口与复切验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 Linux 发布分支保留 `BoostThreadWorker.cpp` 对 `wx/app.h` 的显式包含，不依赖预编译头提供 `wxTheApp`；此次合并未调整任务派发/取消逻辑。工作流检查不等于 GUI 运行通过，当前状态见[Linux记录](../validation/2026-10-19-linux-github-packaging-review.md)。
 

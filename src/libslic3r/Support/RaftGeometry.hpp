@@ -9,10 +9,6 @@
 
 namespace Slic3r {
 
-// Internal A/B build policy shared by GUI, CLI and regression tests.
-// Natural overlap handling and base neck smoothing stay enabled in both builds.
-inline constexpr bool RAFT_JOIN_SEPARATE_ISLANDS = false;
-
 class ExtrusionPath;
 enum class RaftOutlineType;
 
@@ -32,6 +28,8 @@ struct RaftGeometryOptions
     double chunk_size = 40.;
     double chunk_gap  = 0.8;
     double smoothing  = 0.;
+    // Applies to disjoint islands, including separate feet of a single object.
+    bool merge_nearby = false;
 };
 
 struct RaftGeometryPlan
@@ -54,7 +52,7 @@ struct RaftPathRegions
 
 // Prepare the same uncut base for grouping and path planning. The caller
 // passes original areas each time, never previously smoothed outlines.
-ExPolygons smooth_raft_outline(const ExPolygons& areas, double smoothing, double cleanup_width);
+ExPolygons smooth_raft_outline(const ExPolygons& areas, double smoothing, double cleanup_width, bool merge_nearby);
 
 using RaftOutlineAdjustment = std::function<void(std::vector<ExPolygons>&)>;
 

@@ -4323,12 +4323,12 @@ void PrintConfigDef::init_fff_params()
     add_cura_raft_float("raft_chunk_gap", L("Raft segment gap"),
                         L("Gap between raft sections, measured between extrusion edges. Wider gaps may affect the model bottom."), "mm",
                         0.1, 5.0, 0.8, comAdvanced);
-    add_cura_raft_float(
-        "raft_smoothing", L("Raft outline smoothing"),
-        L("Round inward corners and fill small holes. Smoothing can join nearby compatible raft bases even when segmentation is off. "
-          "Set this to zero to keep gaps between separate bases. Segmentation still trims thin edges using the brim line width. "
-          "Keep-out areas on the build plate stay clear."),
-        "mm", 0.0, 20.0, 0.0, comAdvanced);
+    add_cura_raft_float("raft_smoothing", L("Raft outline smoothing"),
+                        L("Round inward corners and fill small holes. Smoothing preserves gaps between separate bases unless merging "
+                          "nearby rafts is enabled. "
+                          "Set this to zero to disable smoothing. Segmentation still trims thin edges using the brim line width. "
+                          "Keep-out areas on the build plate stay clear."),
+                        "mm", 0.0, 20.0, 0.0, comAdvanced);
 
     add_cura_raft_int("raft_base_layers", L("Raft base layers"),
                       L("Number of build-plate-facing Base layers in Cura-style mode. At least one Base layer is required."),
@@ -7170,6 +7170,7 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
 
     // Ignore the following obsolete configuration keys:
     static std::set<std::string> ignore = {
+        "raft_merge_nearby", // Early diagnostic projects stored this session-only switch.
         "acceleration", "scale", "rotate", "duplicate", "duplicate_grid",
         "bed_size",
         "print_center", "g0", "wipe_tower_per_color_wipe", 
@@ -8378,6 +8379,16 @@ CLIMiscConfigDef::CLIMiscConfigDef()
     def->tooltip = L("Write read-only per-plate slice metrics to plate_N.analysis.json. Requires --slice and --outputdir; does not change "
                      "printing parameters.");
     def->cli     = "slice-analysis-report";
+    def->set_default_value(new ConfigOptionBool(false));
+
+    // Runtime diagnostic only. Keep this out of print presets and project settings.
+    def             = this->add("raft_merge_nearby", coBool);
+    def->label      = L("Merge nearby rafts");
+    def->tooltip    = L("Merge nearby Cura-style raft bases during this slice only. Requires --slice. Use 1 to enable or 0 to disable "
+                           "(default). A positive raft smoothing distance is required to bridge gaps.");
+    def->cli        = "raft-merge-nearby";
+    def->cli_params = "0|1";
+    def->cli_explicit_bool = true;
     def->set_default_value(new ConfigOptionBool(false));
 
     def          = this->add("optimize_model_detail_paths", coBool);

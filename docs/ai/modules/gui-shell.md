@@ -3,8 +3,8 @@
 <!-- module-review
 {
   "id": "gui-shell",
-  "source_fingerprint": "sha256:4cb3c4c4e6ac6452f4d7277d164bb81858db86083b1994116f886374a33db9f0",
-  "reason": "2026-12-17 复核。记录云工艺导入后保存按钮的判断规则，主窗口显示条件和预设选择流程保持不变。"
+  "source_fingerprint": "sha256:3c9cf292822308ea5d76851a2e60eab3f326ce37887ac37bf4e7afaa5014e64b",
+  "reason": "2026-12-31 隐藏调试窗口限空闲的 FFF 编辑器。打开工程的两次选择均在清理旧工程前完成，退出或异常时结束加载状态。"
 }
 -->
 
@@ -41,6 +41,8 @@ MainFrame 在保存询问、reset 和 shutdown 之前调用 `veto_close_with_mod
 启动失败、历史工程失效、预设警告和本次切片失败应分别记录。窗口销毁后不能继续使用异步回调中的裸 UI 指针；后台异常应通过主线程通知，不在工作线程操作控件。
 
 ## 修改与验证
+
+在 FFF 编辑器的「偏好设置」中按 macOS ⌘⇧D 或 Windows／Linux Ctrl+Shift+D 打开「开发者调试」。无需打开开发者模式。调试值存于 GUI_App 内存，切换工艺、工程和盘时保留，退出应用即清除。取消不改变当前值。[隐藏调试窗口与复切验证](../validation/2026-12-25-raft-nearby-merge.md)
 
 主窗口的“保存配置”由机型开关、参数面板可见性和当前云方案是否有改动共同决定。导入后保留原选择，切到新工艺时按该工艺自己的配置比较。见[云端工艺保存按钮验证](../validation/2026-10-24-epone-cloud-preset-roundtrip.md)。
 
